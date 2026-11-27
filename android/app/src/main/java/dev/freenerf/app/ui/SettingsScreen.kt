@@ -1,26 +1,35 @@
 package dev.freenerf.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +37,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
@@ -38,7 +48,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -52,7 +61,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -74,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +109,7 @@ import dev.freenerf.app.ui.components.FileBrowserDialog
 import dev.freenerf.app.ui.theme.parseHexColor
 import dev.freenerf.app.ui.theme.themeAccentColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -111,17 +121,11 @@ private data class SettingsCategory(
     val icon: ImageVector,
 )
 
-/**
- * The settings centre, same nine sections the app always had. On a phone the
- * sections are a chip row above the page; from tablet width they become the
- * sidebar the web Theme Studio uses, with the page beside it.
- */
 private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("General", "Temperature, tokens, system prompt", Icons.Filled.Tune),
     SettingsCategory("Appearance", "Theme Studio, palette, contrast", Icons.Filled.Palette),
-    SettingsCategory("Providers", "Endpoint, key and model per provider", Icons.Filled.Cloud),
+    SettingsCategory("Providers", "API keys, endpoint and provider", Icons.Filled.Cloud),
     SettingsCategory("Models", "Browse every model", Icons.Filled.Search),
-    SettingsCategory("API keys", "Encrypted keys in the Keystore", Icons.Filled.VpnKey),
     SettingsCategory("Permissions", "What the agent may do", Icons.Filled.Lock),
     SettingsCategory("Workspace", "Folder, storage and imports", Icons.Filled.FolderOpen),
     SettingsCategory("SSH", "Remote host and credentials", Icons.Filled.Terminal),
@@ -138,7 +142,8 @@ fun SettingsScreen(
     val settings by container.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf(0) }
+    val stateHolder = rememberSaveableStateHolder()
+    var selectedCategory by rememberSaveable { mutableIntStateOf(-1) }
 
     fun notify(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -149,80 +154,86 @@ fun SettingsScreen(
         if (message != null) notify(message)
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
-            // The navigation bar is owned by the app shell, so no bottom insets here.
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("Settings", style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                SETTINGS_CATEGORIES[tab].summary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    },
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbar) },
-        ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if (wide) {
-                    SettingsIndex(selected = tab, onSelect = { tab = it })
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    )
-                }
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (!wide) {
-                        // Primary tabs directly under the app bar, the way the web
-                        // settings centre arranges them. Scrollable so all nine
-                        // categories stay reachable on a phone.
-                        PrimaryScrollableTabRow(
-                            selectedTabIndex = tab,
-                            edgePadding = 12.dp,
-                            divider = {},
-                        ) {
-                            SETTINGS_CATEGORIES.forEachIndexed { index, category ->
-                                Tab(
-                                    selected = tab == index,
-                                    onClick = { tab = index },
-                                    text = {
-                                        Text(
-                                            category.label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
+    val category = SETTINGS_CATEGORIES.getOrNull(selectedCategory)
+    BackHandler(enabled = selectedCategory >= 0) {
+        selectedCategory = -1
+    }
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    if (category != null) {
+                        IconButton(onClick = { selectedCategory = -1 }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings")
                         }
                     }
-                    when (tab) {
+                },
+                title = {
+                    Column {
+                        Text(
+                            category?.label ?: "Settings",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            category?.summary ?: "Make FreeNerf work the way you do",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        AnimatedContent(
+            targetState = selectedCategory,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            label = "settings_category_navigation",
+            transitionSpec = {
+                if (targetState == -1) {
+                    (slideInHorizontally(
+                        initialOffsetX = { -it / 8 },
+                        animationSpec = tween(220),
+                    ) + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(
+                            targetOffsetX = { it / 8 },
+                            animationSpec = tween(160),
+                        ) + fadeOut(tween(120)))
+                } else {
+                    (slideInHorizontally(
+                        initialOffsetX = { it / 8 },
+                        animationSpec = tween(220),
+                    ) + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(
+                            targetOffsetX = { -it / 8 },
+                            animationSpec = tween(160),
+                        ) + fadeOut(tween(120)))
+                }
+            },
+        ) { destination ->
+            if (destination == -1) {
+                SettingsHome(settings) { selectedCategory = it }
+            } else {
+                stateHolder.SaveableStateProvider("settings-$destination") {
+                    when (destination) {
                         0 -> GeneralTab(settings, ::apply)
                         1 -> AppearanceTab(settings, ::apply)
                         2 -> ProvidersTab(container, settings, ::apply, ::notify)
                         3 -> ModelsTab(container, settings, ::apply, ::notify)
-                        4 -> KeysTab(container, settings, ::notify)
-                        5 -> PermissionsTab(settings, ::apply)
-                        6 -> WorkspaceTab(
+                        4 -> PermissionsTab(settings, ::apply)
+                        5 -> WorkspaceTab(
                             container = container,
                             settings = settings,
                             notify = ::notify,
                             onWorkspaceChanged = onWorkspaceChanged,
                             apply = ::apply,
                         )
-                        7 -> SshTab(container, settings, ::apply, ::notify)
+                        6 -> SshTab(container, settings, ::apply, ::notify)
                         else -> AboutTab(container)
                     }
                 }
@@ -232,51 +243,88 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsIndex(selected: Int, onSelect: (Int) -> Unit) {
-    LazyColumn(
-        modifier = Modifier.width(300.dp).fillMaxHeight(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items(SETTINGS_CATEGORIES.size) { index ->
-            val category = SETTINGS_CATEGORIES[index]
-            val active = selected == index
-            val shape = MaterialTheme.shapes.large
-            Surface(
-                modifier = Modifier.fillMaxWidth().clip(shape).clickable { onSelect(index) },
-                shape = shape,
-                color = if (active) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    Color.Transparent
-                },
+private fun SettingsHome(settings: AppSettings, onOpenCategory: (Int) -> Unit) {
+    ScrollPage {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Column(
+                Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        category.icon,
-                        contentDescription = null,
-                        tint = if (active) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(category.label, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            category.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Text(
+                    "Your AI workspace",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    "${AppSettings.PROVIDER_LABELS[settings.provider] ?: settings.provider}  ·  " +
+                        settings.modelFor(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "Personalize your colours, tune your model, and control how " +
+                        "FreeNerf works in your project.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                )
             }
+        }
+        Text(
+            "PREFERENCES",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
+        SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+            SettingsCategoryRow(category) { onOpenCategory(index) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryRow(category: SettingsCategory, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    category.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(category.label, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    category.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -291,7 +339,7 @@ private fun SettingCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -692,12 +740,25 @@ private fun ProvidersTab(
     notify: (String) -> Unit,
 ) {
     val provider = settings.provider
+    val context = LocalContext.current
     var apiKey by remember(provider) { mutableStateOf("") }
     var model by remember(provider, settings.models) { mutableStateOf(settings.modelFor(provider)) }
     var baseUrl by remember(provider, settings.baseUrls) {
         mutableStateOf(settings.baseUrls[provider].orEmpty())
     }
     var browser by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            apply(
+                container.settings.value.copy(keepFreeLlmServerWarm = true),
+                "FreeLLMAPI keep-alive enabled",
+            )
+        } else {
+            notify("Allow notifications to show the keep-alive status")
+        }
+    }
 
     ScrollPage {
         SettingCard("Provider") {
@@ -809,6 +870,39 @@ private fun ProvidersTab(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Save provider") }
         }
+
+        SettingCard("FreeLLMAPI") {
+            SwitchRow(
+                title = "Keep server warm",
+                description = "Send a lightweight request every 10 minutes.",
+                checked = settings.keepFreeLlmServerWarm,
+                onCheckedChange = { enabled ->
+                    if (
+                        enabled &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        apply(
+                            settings.copy(keepFreeLlmServerWarm = enabled),
+                            if (enabled) "FreeLLMAPI keep-alive enabled"
+                            else "FreeLLMAPI keep-alive disabled",
+                        )
+                    }
+                },
+            )
+            Text(
+                "Keeps the configured FreeLLMAPI server from sleeping while enabled. " +
+                    "Android shows an ongoing notification; power-saving modes can delay " +
+                    "checks, and Android may limit long-running background services.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     if (browser) {
@@ -850,17 +944,22 @@ private fun ModelsTab(
     var models by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var testingEndpoint by remember { mutableStateOf(false) }
+    var endpointStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(provider, reload) {
         loading = true
         error = null
-        val result = runCatching { container.fetchModels(provider, "", reload > 0) }
-        result.onSuccess {
-            models = it
+        endpointStatus = null
+        try {
+            models = container.fetchModels(provider, "", reload > 0)
             loading = false
-        }.onFailure {
-            error = it.message ?: "Could not load models"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = failure.message ?: "Could not load models"
             loading = false
         }
     }
@@ -905,9 +1004,49 @@ private fun ModelsTab(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
             )
+            OutlinedButton(
+                onClick = {
+                    testingEndpoint = true
+                    endpointStatus = null
+                    scope.launch {
+                        try {
+                            val count = container.testProviderEndpoint(provider)
+                            endpointStatus = true to when (count) {
+                                0 -> "Endpoint connected; it returned no models."
+                                1 -> "Endpoint connected; 1 model available."
+                                else -> "Endpoint connected; $count models available."
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            endpointStatus = false to
+                                (failure.message ?: "Endpoint test failed.")
+                        } finally {
+                            testingEndpoint = false
+                        }
+                    }
+                },
+                enabled = !testingEndpoint,
+                modifier = Modifier.padding(start = 8.dp),
+            ) {
+                if (testingEndpoint) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Test endpoint")
+                }
+            }
             IconButton(onClick = { reload++ }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh catalog")
             }
+        }
+        endpointStatus?.let { (success, message) ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (success) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
         Text(
             "Current: ${settings.modelFor(provider)}",
@@ -1010,137 +1149,6 @@ private fun ModelsTab(
                 }
             }
         }
-    }
-}
-
-// ----------------------------------------------------------------------
-// API keys
-// ----------------------------------------------------------------------
-
-@Composable
-private fun KeysTab(
-    container: AppContainer,
-    settings: AppSettings,
-    notify: (String) -> Unit,
-) {
-    var editing by remember { mutableStateOf<String?>(null) }
-    var value by remember { mutableStateOf("") }
-    var visible by remember { mutableStateOf(false) }
-
-    ScrollPage {
-        SettingCard("API keys") {
-            Text(
-                "Keys live in the Android Keystore, never in the workspace or the " +
-                    "agent databases. The active provider needs a key before it can chat.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AppSettings.PROVIDERS.forEach { provider ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            AppSettings.PROVIDER_LABELS[provider] ?: provider,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            if (settings.hasKey(provider)) "configured" else "not set",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (settings.hasKey(provider)) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            value = ""
-                            visible = false
-                            editing = provider
-                        },
-                    ) { Text(if (settings.hasKey(provider)) "Replace" else "Set") }
-                    if (settings.hasKey(provider)) {
-                        TextButton(
-                            onClick = {
-                                container.setApiKey(provider, "")
-                                notify(
-                                    "${AppSettings.PROVIDER_SHORT[provider] ?: provider} key removed",
-                                )
-                            },
-                        ) { Text("Clear") }
-                    }
-                }
-                HorizontalDivider()
-            }
-        }
-
-        SettingCard("In use") {
-            InfoRow(
-                "Active provider",
-                AppSettings.PROVIDER_LABELS[settings.provider] ?: settings.provider,
-            )
-            InfoRow("Model", settings.modelFor())
-            InfoRow(
-                "Base URL",
-                settings.baseUrls[settings.provider]?.takeIf { it.isNotBlank() }
-                    ?: "provider default",
-            )
-        }
-    }
-
-    editing?.let { provider ->
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text("${AppSettings.PROVIDER_LABELS[provider] ?: provider} API key") },
-            text = {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("API key") },
-                    visualTransformation = if (visible) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { visible = !visible }) {
-                            Icon(
-                                if (visible) {
-                                    Icons.Filled.VisibilityOff
-                                } else {
-                                    Icons.Filled.Visibility
-                                },
-                                contentDescription = "Toggle visibility",
-                            )
-                        }
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = value.trim()
-                        if (trimmed.isEmpty()) {
-                            notify("Enter a key first")
-                        } else {
-                            container.setApiKey(provider, trimmed)
-                            notify(
-                                "${AppSettings.PROVIDER_SHORT[provider] ?: provider} key saved",
-                            )
-                        }
-                        editing = null
-                    },
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editing = null }) { Text("Cancel") }
-            },
-        )
     }
 }
 

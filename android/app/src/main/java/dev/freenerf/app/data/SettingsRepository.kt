@@ -32,6 +32,10 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             maxTokens = prefs.getInt(KEY_MAX_TOKENS, defaults.maxTokens),
             maxSteps = prefs.getInt(KEY_MAX_STEPS, defaults.maxSteps),
             streaming = prefs.getBoolean(KEY_STREAMING, defaults.streaming),
+            keepFreeLlmServerWarm = prefs.getBoolean(
+                KEY_KEEP_FREELLM_SERVER_WARM,
+                defaults.keepFreeLlmServerWarm,
+            ),
             permissionMode = prefs.getString(KEY_PERMISSION, defaults.permissionMode)
                 ?.takeIf { it in AppSettings.PERMISSION_MODES } ?: defaults.permissionMode,
             customPrompt = prefs.getString(KEY_PROMPT, defaults.customPrompt) ?: "",
@@ -68,6 +72,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putInt(KEY_MAX_TOKENS, settings.maxTokens)
             .putInt(KEY_MAX_STEPS, settings.maxSteps)
             .putBoolean(KEY_STREAMING, settings.streaming)
+            .putBoolean(KEY_KEEP_FREELLM_SERVER_WARM, settings.keepFreeLlmServerWarm)
             .putString(KEY_PERMISSION, settings.permissionMode)
             .putString(KEY_PROMPT, settings.customPrompt)
             .putString(KEY_IMAGE_MODEL, settings.imageModel)
@@ -125,6 +130,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_MAX_TOKENS = "max_tokens"
         const val KEY_MAX_STEPS = "max_steps"
         const val KEY_STREAMING = "streaming"
+        const val KEY_KEEP_FREELLM_SERVER_WARM = "keep_freellm_server_warm"
         const val KEY_PERMISSION = "permission_mode"
         const val KEY_PROMPT = "custom_prompt"
         const val KEY_IMAGE_MODEL = "image_model"

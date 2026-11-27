@@ -9,6 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.freenerf.app.net.FreeLlmKeepAliveService
 import dev.freenerf.app.ui.RootScreen
 import dev.freenerf.app.ui.theme.FreeNerfTheme
 
@@ -24,6 +25,18 @@ class MainActivity : ComponentActivity() {
                     RootScreen(container)
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val settings = (application as FreeNerfApp).container.settings.value
+        if (settings.keepFreeLlmServerWarm) {
+            FreeLlmKeepAliveService.setEnabled(
+                this,
+                true,
+                settings.effectiveBaseUrl("freellmapi"),
+            )
         }
     }
 }

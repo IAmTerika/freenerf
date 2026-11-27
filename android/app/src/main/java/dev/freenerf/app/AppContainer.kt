@@ -5,6 +5,7 @@ import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
+import dev.freenerf.app.net.FreeLlmKeepAliveService
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
 import dev.freenerf.app.storage.StorageAccess
@@ -93,9 +94,20 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
      * a Theme Studio switch feel like it took seconds.
      */
     fun saveSettings(updated: AppSettings) {
+        val previous = settings.value
         settings.value = updated
         ioScope.launch {
             settingsMutex.withLock { settingsRepository.save(settings.value) }
+        }
+        val keepAliveChanged = previous.keepFreeLlmServerWarm != updated.keepFreeLlmServerWarm
+        val endpointChanged = previous.effectiveBaseUrl("freellmapi") !=
+            updated.effectiveBaseUrl("freellmapi")
+        if (keepAliveChanged || (updated.keepFreeLlmServerWarm && endpointChanged)) {
+            FreeLlmKeepAliveService.setEnabled(
+                appContext,
+                updated.keepFreeLlmServerWarm,
+                updated.effectiveBaseUrl("freellmapi"),
+            )
         }
     }
 
@@ -307,8 +319,11 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
             .put("query", query)
             .put("toolsOnly", false)
             .put("forceRefresh", force)
-        Native.callArrayOrEmpty("models.list", payload).objects()
+        Native.callArray("models.list", payload).objects()
     }
+
+    suspend fun testProviderEndpoint(provider: String): Int =
+        fetchModels(provider, force = true).size
 
     // ------------------------------------------------------------------
     // Agent runs

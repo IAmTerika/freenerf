@@ -59,9 +59,14 @@ loop, providers and shell execution.
   Rust implementation; session messages and tool activity are persisted.
 - **UI**: streaming chat with Markdown and copyable code blocks, tool cards with
   expandable args/output, usage counters, cancel button, session browser with
-  search/rename/close/delete, task list with plan progress, settings for
-  providers, keys, models, temperature, limits, streaming, permission mode and
-  system prompt, plus a blocking approval dialog.
+  search/rename/close/delete, task list with plan progress, animated settings
+  categories for providers, models, appearance, temperature, permissions and
+  workspace, plus a blocking approval dialog. Provider API keys are managed
+  alongside provider configuration instead of in a separate settings tab.
+- **FreeLLMAPI keep-alive**: optional foreground service that requests the
+  configured `/models` endpoint every 10 minutes and shows an ongoing
+  notification. Android power-saving modes can defer requests and Android may
+  limit long-running background services; opening the app resumes the service.
 
 ## Security
 
