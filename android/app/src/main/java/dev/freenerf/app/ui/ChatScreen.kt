@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -79,6 +81,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,11 +89,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,6 +109,7 @@ import dev.freenerf.app.ui.components.MarkdownText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.graphics.BitmapFactory
 
 /**
  * The Chat tab: the live conversation for the current session. The user's
@@ -354,11 +363,6 @@ fun ChatScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                state.task?.let { task ->
-                    item(key = "task-progress") {
-                        TaskProgressCard(task)
-                    }
-                }
                 items(
                     items = state.items,
                     key = { it.id },
@@ -366,6 +370,7 @@ fun ChatScreen(
                 ) { item ->
                     when (item) {
                         is ChatItem.User -> PromptBlock(item.text)
+                        is ChatItem.Plan -> TaskProgressCard(item.progress)
                         is ChatItem.Assistant -> AssistantMessage(item)
                         is ChatItem.Notice -> Text(
                             text = item.text,
@@ -599,7 +604,7 @@ private fun AssistantMessage(item: ChatItem.Assistant) {
 
 @Composable
 private fun TaskProgressCard(task: TaskProgressUi) {
-    var expanded by rememberSaveable(task.title) { mutableStateOf(false) }
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
     val color = when (task.status) {
         "failed", "blocked" -> MaterialTheme.colorScheme.error
         "completed" -> MaterialTheme.colorScheme.primary
@@ -831,6 +836,22 @@ private fun ToolCardView(tool: ToolCard) {
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
+            if (tool.imagePaths.isNotEmpty()) {
+                Column(
+                    Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tool.imagePaths.forEach { path -> GeneratedImagePreview(path) }
+                }
+            }
+            if (
+                tool.name == "workspace_diff" &&
+                tool.status == ToolStatus.Completed &&
+                (tool.output.contains("diff --git ") ||
+                    tool.output.contains("Filesystem snapshot diff"))
+            ) {
+                DiffPreview(tool.output)
+            }
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(top = 8.dp)) {
                     if (tool.args.isNotBlank()) {
@@ -876,6 +897,118 @@ private fun ToolCardView(tool: ToolCard) {
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeneratedImagePreview(path: String) {
+    val bitmap = produceState<android.graphics.Bitmap?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    }.value
+    if (bitmap != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        "Generated image",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Generated image",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .clip(MaterialTheme.shapes.medium),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffPreview(diff: String) {
+    val added = diff.lineSequence().count { it.startsWith("+") && !it.startsWith("+++") }
+    val removed = diff.lineSequence().count { it.startsWith("-") && !it.startsWith("---") }
+    val colors = MaterialTheme.colorScheme
+    val annotatedDiff = remember(diff, colors.primary, colors.error, colors.secondary) {
+        buildAnnotatedString {
+            diff.lineSequence().forEach { line ->
+                val color = when {
+                    line.startsWith("+++") || line.startsWith("---") -> colors.secondary
+                    line.startsWith("+") -> colors.primary
+                    line.startsWith("-") -> colors.error
+                    line.startsWith("@@") -> colors.tertiary
+                    else -> colors.onSurfaceVariant
+                }
+                withStyle(SpanStyle(color = color)) { append(line) }
+                append('\n')
+            }
+        }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+                Text(
+                    "Workspace changes",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "+$added  -$removed",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = annotatedDiff,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
                 }
             }
         }

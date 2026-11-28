@@ -30,7 +30,7 @@ a JSON payload and returns `{"ok":true,"data":...}` or
 
 | Method | Purpose |
 | --- | --- |
-| `app.info` | Version, providers, tool names (26 with SSH), permission modes |
+| `app.info` | Version, providers, tool names (27 with SSH), permission modes |
 | `config.public`, `config.default` | Validated config with keys masked |
 | `config.migrate` | Parse a Python `config.json` (keys returned for Keystore import) |
 | `models.list` | Provider model catalog |
@@ -52,13 +52,15 @@ loop, providers and shell execution.
 - **Providers**: OpenRouter, Google Gemini, FreeLLMAPI and any OpenAI-compatible
   endpoint, with the same defaults, URLs, retries, timeouts and Gemini
   no-streaming behaviour.
-- **Tools**: all 22 tools, same permission policies, approval flow, output
+- **Tools**: all 23 tools, same permission policies, approval flow, output
   limits, timeouts and cancellation. Search is implemented in-process because
   Android has no `rg`.
 - **Sessions and tasks**: SQLite schema and legacy migrations are shared with the
   Rust implementation; session messages and tool activity are persisted.
-- **UI**: streaming chat with Markdown and copyable code blocks, tool cards with
-  expandable args/output, usage counters, cancel button, session browser with
+- **UI**: streaming chat with Markdown, copyable code blocks, generated-image
+  previews for workspace-contained image outputs, task plans inserted and
+  updated beside their originating request, inline workspace diffs, tool cards
+  with expandable args/output, usage counters, cancel button, session browser with
   search/rename/close/delete, task list with plan progress, animated settings
   categories for providers, models, appearance, temperature, permissions and
   workspace, plus a blocking approval dialog. Provider API keys are managed

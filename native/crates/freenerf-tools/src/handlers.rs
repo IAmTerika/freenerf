@@ -142,6 +142,10 @@ pub fn git(ctx: &ToolContext, args: &Value) -> Result<String> {
     Ok(ctx.git.run(&string_arg(args, "command"), 90))
 }
 
+pub fn workspace_diff(ctx: &ToolContext, _args: &Value) -> Result<String> {
+    ctx.git.workspace_diff()
+}
+
 // ----------------------------------------------------------------------
 // Remote host (SSH bridge supplied by the host application)
 // ----------------------------------------------------------------------

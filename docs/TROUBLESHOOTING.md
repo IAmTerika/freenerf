@@ -103,9 +103,10 @@ themes require a true-color terminal.
 **`Image generation is not configured`** — add a FreeLLMAPI API key in Settings
 → API Keys. The image model can be changed in Settings → Model.
 
-**The image is not shown inline** — terminals cannot render images. The reply
-includes the saved path under `.freenerf/images/`; open it with your file
-manager or an image viewer.
+**The image is not shown inline** — terminal interfaces cannot render images.
+The Android chat previews generated files only when they exist inside the
+workspace's `.freenerf/images/` directory. Otherwise, open the reported path
+with a file manager or image viewer.
 
 ## Headless mode
 

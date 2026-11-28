@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 enum class ToolStatus { Running, Completed, Failed }
@@ -26,6 +27,7 @@ data class ToolCard(
     val policy: String,
     val status: ToolStatus = ToolStatus.Running,
     val output: String = "",
+    val imagePaths: List<String> = emptyList(),
     val elapsed: Double = 0.0,
 )
 
@@ -34,6 +36,8 @@ sealed interface ChatItem {
     val id: String
 
     data class User(override val id: String, val text: String) : ChatItem
+
+    data class Plan(override val id: String, val progress: TaskProgressUi) : ChatItem
 
     data class Assistant(
         override val id: String,
@@ -57,6 +61,7 @@ data class TaskStepUi(val title: String, val status: String, val detail: String)
 
 @Immutable
 data class TaskProgressUi(
+    val id: String,
     val title: String,
     val status: String,
     val summary: String,
@@ -142,6 +147,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
             }
+            if (task != null && task.totalSteps > 0 && task.status in ACTIVE_TASK_STATUSES) {
+                val insertion = items.indexOfLast { it is ChatItem.User }
+                items.add(
+                    (insertion + 1).coerceIn(0, items.size),
+                    ChatItem.Plan("plan-${task.id}", task),
+                )
+            }
             if (items.isEmpty()) {
                 items += ChatItem.Notice(
                     "notice-empty",
@@ -175,13 +187,27 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(sessionId = result.sessionId) }
             }
             if (!result.ok) {
-                _state.update { it.copy(error = result.error, status = "failed") }
+                finishStreaming()
+                _state.update {
+                    it.copy(
+                        error = result.error,
+                        status = "failed",
+                        task = null,
+                        items = withoutPlanItems(it.items),
+                    )
+                }
             } else {
                 val status = result.outcome?.optString("status").orEmpty()
                 // The run is over: drop any half-streamed placeholder so only
                 // the final answer remains, and clear the transient status.
                 finishStreaming()
-                _state.update { it.copy(status = status.ifBlank { "completed" }) }
+                _state.update {
+                    it.copy(
+                        status = status.ifBlank { "completed" },
+                        task = null,
+                        items = withoutPlanItems(it.items),
+                    )
+                }
                 if (status == "awaiting_approval") {
                     appendNotice(
                         "A tool needed approval that was not granted. Change the permission mode " +
@@ -353,7 +379,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                             ),
                         )
                         else -> if (cleaned === items) state else state.copy(items = cleaned)
-                    }                }
+                    }
+                }
             }
 
             "tool_started" -> {
@@ -406,22 +433,43 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
             "task_started", "task_updated" -> {
                 event.optJSONObject("task")?.let { task ->
-                    _state.update { it.copy(task = taskProgress(task)) }
+                    val progress = taskProgress(task)
+                    _state.update {
+                        val showPlan = progress.totalSteps > 0 &&
+                            progress.status in ACTIVE_TASK_STATUSES
+                        it.copy(
+                            task = progress,
+                            items = if (showPlan) {
+                                upsertPlanItem(it.items, progress)
+                            } else {
+                                it.items.filterNot { item -> item.id == "plan-${progress.id}" }
+                            },
+                        )
+                    }
                 }
             }
 
             "task_completed" -> _state.update { state ->
+                val current = state.task ?: return@update state
+                val progress = current.copy(
+                    status = event.optString("status", current.status),
+                    summary = event.optString("summary", current.summary),
+                )
                 state.copy(
-                    task = state.task?.copy(
-                        status = event.optString("status", state.task.status),
-                        summary = event.optString("summary", state.task.summary),
-                    ),
+                    task = progress,
+                    items = updatePlanIfPresent(state.items, progress),
                 )
             }
 
             "task_failed" -> _state.update { state ->
+                val current = state.task ?: return@update state
+                val progress = current.copy(
+                    status = "failed",
+                    summary = event.optString("error"),
+                )
                 state.copy(
-                    task = state.task?.copy(status = "failed", summary = event.optString("error")),
+                    task = progress,
+                    items = updatePlanIfPresent(state.items, progress),
                 )
             }
 
@@ -429,7 +477,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val busy = event.optBoolean("busy", _state.value.busy)
                 if (!busy) {
                     finishStreaming()
-                    _state.update { it.copy(status = "") }
+                    _state.update {
+                        it.copy(
+                            status = "",
+                            task = null,
+                            items = withoutPlanItems(it.items),
+                        )
+                    }
                 } else {
                     _state.update { it.copy(status = event.optString("status")) }
                 }
@@ -458,6 +512,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                                             event.optString("error")
                                         } else {
                                             event.optString("output")
+                                        },
+                                        imagePaths = if (!failed &&
+                                            card.name in setOf("generate_image", "image_create")
+                                        ) {
+                                            generatedImagePaths(
+                                                event.optString("output"),
+                                                container.mirror.root,
+                                            )
+                                        } else {
+                                            emptyList()
                                         },
                                         elapsed = event.optDouble("elapsed", 0.0),
                                     )
@@ -516,6 +580,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
         return TaskProgressUi(
+            id = task.optString(
+                "task_id",
+                task.optString("id", "active"),
+            ).ifBlank { "active" },
             title = task.optString("title", "Current task"),
             status = task.optString("status", "running"),
             summary = task.optString("summary"),
@@ -527,6 +595,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private companion object {
+        val ACTIVE_TASK_STATUSES = setOf("running", "awaiting_approval")
         const val TOKEN_FLUSH_MS = 70L
     }
 
@@ -535,4 +604,53 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             ChatViewModel(container) as T
     }
+}
+
+internal fun upsertPlanItem(items: List<ChatItem>, progress: TaskProgressUi): List<ChatItem> {
+    val plan = ChatItem.Plan("plan-${progress.id}", progress)
+    val existing = items.indexOfFirst { it.id == plan.id }
+    if (existing >= 0) return items.toMutableList().also { it[existing] = plan }
+    val insertion = items.indexOfLast { it is ChatItem.User } + 1
+    return items.toMutableList().also { it.add(insertion.coerceIn(0, it.size), plan) }
+}
+
+internal fun withoutPlanItems(items: List<ChatItem>): List<ChatItem> =
+    items.filterNot { it is ChatItem.Plan }
+
+internal fun updatePlanIfPresent(
+    items: List<ChatItem>,
+    progress: TaskProgressUi,
+): List<ChatItem> {
+    val planId = "plan-${progress.id}"
+    val index = items.indexOfFirst { it.id == planId }
+    return if (index < 0) {
+        items
+    } else {
+        items.toMutableList().also { it[index] = ChatItem.Plan(planId, progress) }
+    }
+}
+
+internal fun generatedImagePaths(output: String, workspaceRoot: File): List<String> {
+    val canonicalRoot = workspaceRoot.canonicalFile
+    val imageDirectory = File(canonicalRoot, ".freenerf/images").canonicalFile
+    if (!imageDirectory.toPath().startsWith(canonicalRoot.toPath())) return emptyList()
+    return output.lineSequence()
+        .mapNotNull { line ->
+            val prefix = "Generated image saved to "
+            if (!line.startsWith(prefix)) return@mapNotNull null
+            val rawPath = File(line.removePrefix(prefix))
+            val candidate = runCatching {
+                (if (rawPath.isAbsolute) rawPath else File(canonicalRoot, rawPath.path)).canonicalFile
+            }.getOrNull() ?: return@mapNotNull null
+            val insideImages = candidate.toPath().startsWith(imageDirectory.toPath())
+            if (!insideImages || !candidate.isFile ||
+                candidate.extension.lowercase() !in setOf("png", "jpg", "jpeg", "webp", "gif")
+            ) {
+                null
+            } else {
+                candidate.absolutePath
+            }
+        }
+        .distinct()
+        .toList()
 }

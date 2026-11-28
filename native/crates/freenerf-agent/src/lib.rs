@@ -6,6 +6,7 @@
 
 pub mod context;
 pub mod prompt;
+mod skills;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -94,6 +95,7 @@ pub struct Agent {
     verification_passed: bool,
     plain_mode: bool,
     summary_mode: bool,
+    active_skills: String,
     background: Arc<BackgroundTasks>,
 }
 
@@ -165,6 +167,7 @@ impl Agent {
             config.permission_mode.as_str(),
             &config.custom_prompt,
             provider.capabilities().supports_tools,
+            "",
         );
 
         Ok(Self {
@@ -189,6 +192,7 @@ impl Agent {
             verification_passed: false,
             plain_mode: false,
             summary_mode: false,
+            active_skills: String::new(),
             background,
         })
     }
@@ -258,6 +262,8 @@ impl Agent {
         self.summary_mode = false;
         self.changes_made = false;
         self.verification_passed = false;
+        self.active_skills.clear();
+        self.refresh_system_prompt();
     }
 
     fn refresh_system_prompt(&mut self) {
@@ -267,6 +273,7 @@ impl Agent {
             self.config.permission_mode.as_str(),
             &self.config.custom_prompt,
             supports_tools,
+            &self.active_skills,
         );
         if self.messages.is_empty() {
             self.messages.push(Message::system(prompt));
@@ -388,6 +395,8 @@ impl Agent {
     // Main loop
     // ------------------------------------------------------------------
     pub async fn chat(&mut self, prompt: &str) -> Result<AgentOutcome> {
+        self.context.git.capture_fallback_baseline()?;
+        self.active_skills = skills::for_request(prompt);
         self.refresh_system_prompt();
         self.last_outcome = None;
         self.awaiting_approval = false;

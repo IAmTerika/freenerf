@@ -123,6 +123,7 @@ impl ToolRegistry {
                 "run_shell" => Arc::new(handlers::run_shell),
                 "verify" => Arc::new(handlers::verify),
                 "git" => Arc::new(handlers::git),
+                "workspace_diff" => Arc::new(handlers::workspace_diff),
                 "generate_image" | "image_create" => Arc::new(handlers::generate_image),
                 "set_plan" => Arc::new(handlers::set_plan),
                 "update_step" => Arc::new(handlers::update_step),
@@ -518,7 +519,11 @@ mod tests {
     #[test]
     fn every_spec_has_a_registered_handler() {
         let registry = ToolRegistry::builtin();
-        assert_eq!(registry.len(), 22, "all documented tools must be registered");
+        assert_eq!(
+            registry.len(),
+            23,
+            "all documented tools must be registered"
+        );
         for spec in specs::all_specs() {
             assert!(
                 registry.get(spec.name).is_some(),

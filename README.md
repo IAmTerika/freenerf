@@ -57,7 +57,7 @@ There are two front ends, and they share the same behaviour:
 
 ## Built-in toolset
 
-The Python agent and Rust runtime share **22 built-in tools**. The Android host
+The Python agent and Rust runtime share **23 built-in tools**. The Android host
 adds four SSH tools when its remote-execution bridge is available (see
 [Android app](#android-app)).
 
@@ -333,7 +333,7 @@ What the app provides:
   web list, plus rename, close, reopen and delete actions. New sessions are
   created when the first prompt is sent. Agent plans and task progress are
   shown inside the conversation; there is no separate Tasks tab.
-- The same four providers and 22 built-in tools, with `DENIED` / `NORMAL` /
+- The same four providers and 23 built-in tools, with `DENIED` / `NORMAL` /
   `FULL` permissions and an in-app approval dialog. Four additional SSH tools
   are available through the Android remote-execution bridge.
 - A nine-section Settings centre: General, Appearance, Providers, Models, API

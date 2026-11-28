@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from .permissions import normalize_mode, redact
 from .registry import ToolResult
 from .task_manager import AgentTaskManager
+from .skills import active_skill_instructions
 from .toolset import TOOL_SPECS, build_registry
 from ..llm.providers import ProviderError
 from ..tools.git import Git
@@ -63,6 +64,7 @@ TOOL_LABELS = {
     "run_shell": "Running command...",
     "verify": "Verifying changes...",
     "git": "Running git...",
+    "workspace_diff": "Generating workspace diff...",
     "generate_image": "Generating image...",
     "set_plan": "Planning...",
     "update_step": "Updating plan...",
@@ -94,6 +96,8 @@ How to work:
    After changing workspace files, run verify and inspect its successful
    result before marking the task completed. A command that merely starts or
    prints output is not proof that it passed.
+   After successful code changes, call workspace_diff and use its actual
+   Git or local-snapshot hunks in the final summary.
 9. When the user asks for an image, logo, illustration or visual asset, call
    generate_image with a detailed prompt. Do not only describe the image.
 10. Use web_search and web_fetch for external documentation or current facts;
@@ -233,6 +237,7 @@ class Agent:
         self._plain_mode = False
         self._changes_made = False
         self._verification_passed = False
+        self._active_skill_instructions = ""
 
         self.reset()
 
@@ -240,6 +245,7 @@ class Agent:
     # Setup helpers
     # ------------------------------------------------------------------
     def reset(self):
+        self._active_skill_instructions = ""
         self.messages = [
             {"role": "system", "content": self._system_prompt()}
         ]
@@ -360,6 +366,9 @@ class Agent:
                 for spec in TOOLS
             )
             prompt += PLAIN_TOOL_PROMPT.format(tools=tool_lines)
+
+        if self._active_skill_instructions:
+            prompt += "\n\n" + self._active_skill_instructions
 
         return prompt
 
@@ -630,6 +639,9 @@ class Agent:
     # ------------------------------------------------------------------
     def chat(self, prompt, max_steps=None):
         prompt = str(prompt)
+        self._active_skill_instructions = active_skill_instructions(prompt)
+        if self.git_tool is not None:
+            self.git_tool.capture_fallback_baseline()
         self._refresh_system_prompt()
         self._task_call("start", prompt)
         self._notify_task()

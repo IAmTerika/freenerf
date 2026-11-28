@@ -597,7 +597,7 @@ mod tests {
     fn dispatcher_reports_app_info() {
         let response: Value = serde_json::from_str(&dispatch("app.info", "{}")).unwrap();
         assert_eq!(response["ok"], true);
-        assert_eq!(response["data"]["tool_count"], 22);
+        assert_eq!(response["data"]["tool_count"], 23);
         assert_eq!(response["data"]["providers"].as_array().unwrap().len(), 4);
     }
 

@@ -25,6 +25,8 @@ How to work:
    After changing workspace files, run verify and inspect its successful
    result before marking the task completed. A command that merely starts or
    prints output is not proof that it passed.
+   After successful code changes, call workspace_diff and use its actual
+   Git or local-snapshot hunks in the final summary.
 9. When the user asks for an image, logo, illustration or visual asset, call
    generate_image with a detailed prompt. Do not only describe the image.
 10. Use web_search and web_fetch for external documentation or current facts;
@@ -67,6 +69,7 @@ pub fn tool_label(name: &str) -> String {
         "run_shell" => "Running command...",
         "verify" => "Verifying changes...",
         "git" => "Running git...",
+        "workspace_diff" => "Generating workspace diff...",
         "generate_image" | "image_create" => "Generating image...",
         "set_plan" => "Planning...",
         "update_step" => "Updating plan...",
@@ -84,6 +87,7 @@ pub fn system_prompt(
     mode: &str,
     custom_prompt: &str,
     supports_tools: bool,
+    active_skills: &str,
 ) -> String {
     let mut prompt = SYSTEM_PROMPT
         .replace("{workspace}", workspace)
@@ -97,6 +101,11 @@ pub fn system_prompt(
              default rules, capabilities, and safety constraints.\n\n",
         );
         prompt.push_str(custom);
+    }
+
+    if !active_skills.is_empty() {
+        prompt.push_str("\n\n");
+        prompt.push_str(active_skills);
     }
 
     if !supports_tools {

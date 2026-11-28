@@ -244,6 +244,15 @@ fn builtin_specs() -> Vec<ToolSpec> {
             timeout: 90,
         },
         ToolSpec {
+            name: "workspace_diff",
+            description: "Show a bounded unified diff of workspace changes, including tracked, \
+                untracked, and local-directory edits made during this task. Uses a filesystem \
+                snapshot when the workspace is not a Git repository.",
+            parameters: object(json!({}), json!([])),
+            policy: "read",
+            timeout: 30,
+        },
+        ToolSpec {
             name: "generate_image",
             description: "Generate an image from a natural-language prompt. Use this whenever \
                 the user asks for a picture, logo, illustration or any visual asset. The image \
