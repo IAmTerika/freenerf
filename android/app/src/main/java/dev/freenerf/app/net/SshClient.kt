@@ -47,7 +47,7 @@ object SshClient {
         val op = request.optString("op")
         val path = request.optString("path")
         val output = when (op) {
-            "exec" -> {
+            "exec", "verify" -> {
                 val command = request.optString("command")
                 require(command.isNotBlank()) { "A command is required" }
                 val timeout = request.optLong("timeout", 120).coerceIn(1, 600) * 1000
@@ -68,6 +68,15 @@ object SshClient {
                 run(config) { session -> list(session, target.ifBlank { "." }) }
             }
             else -> error("Unknown SSH operation: $op")
+        }
+        if (op == "verify") {
+            val exitCode = output.lineSequence()
+                .firstOrNull { it.startsWith("Exit code: ") }
+                ?.substringAfter("Exit code: ")
+                ?.toIntOrNull()
+            require(exitCode == 0) {
+                "Remote verification failed (exit code ${exitCode ?: "unknown"}):\n$output"
+            }
         }
         JSONObject().put("ok", true).put("output", output.take(MAX_OUTPUT))
     } catch (error: Throwable) {

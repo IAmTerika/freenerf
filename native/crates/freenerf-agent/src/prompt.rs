@@ -68,6 +68,7 @@ pub fn tool_label(name: &str) -> String {
         "delete_file" => "Deleting file...",
         "run_shell" => "Running command...",
         "verify" => "Verifying changes...",
+        "ssh_verify" => "Verifying remote changes...",
         "git" => "Running git...",
         "workspace_diff" => "Generating workspace diff...",
         "generate_image" | "image_create" => "Generating image...",
@@ -88,6 +89,7 @@ pub fn system_prompt(
     custom_prompt: &str,
     supports_tools: bool,
     active_skills: &str,
+    plain_tool_lines: &str,
 ) -> String {
     let mut prompt = SYSTEM_PROMPT
         .replace("{workspace}", workspace)
@@ -109,7 +111,7 @@ pub fn system_prompt(
     }
 
     if !supports_tools {
-        prompt.push_str(&PLAIN_TOOL_PROMPT.replace("{tools}", &freenerf_tools::specs::plain_tool_lines()));
+        prompt.push_str(&PLAIN_TOOL_PROMPT.replace("{tools}", plain_tool_lines));
     }
 
     prompt

@@ -31,8 +31,9 @@ data class AppSettings(
     val customPrompt: String = "",
     val imageModel: String = "gpt-image-1",
 
-    /** Absolute path of the workspace the agent may edit. Empty = app private. */
+    /** Android-device workspace path. Empty = app-private storage. */
     val workspacePath: String = "",
+    val workspaceMode: String = "android",
 
     /** Theme Studio: system/light/dark, a brand accent and a pure-black surface. */
     val themeMode: String = "system",

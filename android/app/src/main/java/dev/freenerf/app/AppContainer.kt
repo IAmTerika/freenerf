@@ -190,7 +190,12 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
         workspace = target
         mirror = WorkspaceMirror(appContext, target)
         mirror.ensure()
-        saveSettings(settings.value.copy(workspacePath = target.absolutePath))
+        saveSettings(
+            settings.value.copy(
+                workspacePath = target.absolutePath,
+                workspaceMode = "android",
+            ),
+        )
         target
     }
 
@@ -340,8 +345,18 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
                     .put("config", SettingsJson.buildConfig(current))
                     .put("permissionMode", current.permissionMode)
                     .put("loadHistory", true)
+                    .put("workspaceMode", current.workspaceMode)
                 if (current.provider == "freellmapi" || current.keyFor("openai").isNotBlank()) {
                     payload.put("imageApiKey", current.keyFor("openai"))
+                }
+                if (current.workspaceMode == "ssh") {
+                    check(current.sshEnabled && current.sshConfigured) {
+                        "Configure and enable SSH in Settings → SSH before choosing the SSH workspace."
+                    }
+                    payload.put(
+                        "remoteWorkspace",
+                        "${current.sshUser}@${current.sshHost}:${current.sshRemoteDir.ifBlank { "~" }}",
+                    )
                 }
                 val data = Native.call("agent.run", payload)
                 AgentRun(

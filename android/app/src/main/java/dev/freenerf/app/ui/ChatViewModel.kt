@@ -615,7 +615,6 @@ internal fun taskPlanItems(
 ): List<ChatItem> =
     if (
         runActive &&
-        progress.totalSteps > 0 &&
         progress.status in ACTIVE_TASK_STATUSES
     ) {
         upsertPlanItem(items, progress)

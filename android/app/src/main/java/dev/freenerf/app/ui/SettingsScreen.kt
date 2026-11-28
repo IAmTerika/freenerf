@@ -140,6 +140,8 @@ fun SettingsScreen(
     onWorkspaceChanged: () -> Unit,
     showNavigationDrawer: Boolean,
     onOpenNavigation: () -> Unit,
+    requestedCategory: Int = -1,
+    navigationRequest: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val settings by container.settings.collectAsStateWithLifecycle()
@@ -147,6 +149,10 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val stateHolder = rememberSaveableStateHolder()
     var selectedCategory by rememberSaveable { mutableIntStateOf(-1) }
+
+    LaunchedEffect(navigationRequest) {
+        if (requestedCategory >= 0) selectedCategory = requestedCategory
+    }
 
     fun notify(message: String) {
         scope.launch { snackbar.showSnackbar(message) }

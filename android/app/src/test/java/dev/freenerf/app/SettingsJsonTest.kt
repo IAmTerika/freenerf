@@ -92,4 +92,14 @@ class SettingsJsonTest {
         )
         assertTrue(settings.drawerNavigation)
     }
+
+    @Test
+    fun keepsWorkspaceModeWhenImportingProviderSettings() {
+        val current = AppSettings(workspaceMode = "ssh")
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertEquals("ssh", settings.workspaceMode)
+    }
 }

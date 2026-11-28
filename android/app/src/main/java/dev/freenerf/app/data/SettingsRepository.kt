@@ -42,6 +42,8 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             imageModel = prefs.getString(KEY_IMAGE_MODEL, defaults.imageModel)
                 ?: defaults.imageModel,
             workspacePath = prefs.getString(KEY_WORKSPACE, "") ?: "",
+            workspaceMode = prefs.getString(KEY_WORKSPACE_MODE, defaults.workspaceMode)
+                ?.takeIf { it in setOf("android", "ssh") } ?: defaults.workspaceMode,
             themeMode = prefs.getString(KEY_THEME_MODE, defaults.themeMode)
                 ?.takeIf { it in AppSettings.THEME_MODES } ?: defaults.themeMode,
             themeAccent = prefs.getString(KEY_THEME_ACCENT, defaults.themeAccent)
@@ -78,6 +80,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putString(KEY_PROMPT, settings.customPrompt)
             .putString(KEY_IMAGE_MODEL, settings.imageModel)
             .putString(KEY_WORKSPACE, settings.workspacePath)
+            .putString(KEY_WORKSPACE_MODE, settings.workspaceMode)
             .putString(KEY_THEME_MODE, settings.themeMode)
             .putString(KEY_THEME_ACCENT, settings.themeAccent)
             .putString(KEY_CUSTOM_ACCENT, settings.customAccent)
@@ -137,6 +140,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_PROMPT = "custom_prompt"
         const val KEY_IMAGE_MODEL = "image_model"
         const val KEY_WORKSPACE = "workspace_path"
+        const val KEY_WORKSPACE_MODE = "workspace_mode"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_THEME_ACCENT = "theme_accent"
         const val KEY_CUSTOM_ACCENT = "theme_custom_accent"

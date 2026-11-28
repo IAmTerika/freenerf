@@ -86,6 +86,7 @@ object SettingsJson {
             customPrompt = json.optString("custom_prompt", current.customPrompt),
             imageModel = json.optString("image_model", current.imageModel),
             workspacePath = current.workspacePath,
+            workspaceMode = current.workspaceMode,
             themeMode = current.themeMode,
             themeAccent = current.themeAccent,
             customAccent = current.customAccent,

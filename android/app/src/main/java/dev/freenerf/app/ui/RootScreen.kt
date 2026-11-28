@@ -23,9 +23,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -40,10 +44,12 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -59,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.ui.components.FileBrowserDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -83,6 +90,12 @@ fun RootScreen(container: AppContainer) {
     }
 
     var section by rememberSaveable { mutableStateOf(Section.Chat.key) }
+    var settingsCategoryRequest by rememberSaveable { mutableIntStateOf(-1) }
+    var settingsNavigationRequest by rememberSaveable { mutableIntStateOf(0) }
+    var showModelBrowser by rememberSaveable { mutableStateOf(false) }
+    var showWorkspaceChooser by rememberSaveable { mutableStateOf(false) }
+    var showWorkspaceBrowser by rememberSaveable { mutableStateOf(false) }
+    var workspaceError by rememberSaveable { mutableStateOf<String?>(null) }
     val chat: ChatViewModel = viewModel(factory = ChatViewModel.Factory(container))
     val sessions: SessionsViewModel = viewModel(factory = SessionsViewModel.Factory(container))
     val settings by container.settings.collectAsStateWithLifecycle()
@@ -132,6 +145,21 @@ fun RootScreen(container: AppContainer) {
                                 section = Section.Settings.key
                                 scope.launch { drawerState.close() }
                             },
+                            onBrowseModels = {
+                                showModelBrowser = true
+                                scope.launch { drawerState.close() }
+                            },
+                            onOpenPermissions = {
+                                settingsCategoryRequest = 4
+                                settingsNavigationRequest++
+                                section = Section.Settings.key
+                                scope.launch { drawerState.close() }
+                            },
+                            onChooseWorkspace = {
+                                showWorkspaceChooser = true
+                                scope.launch { drawerState.close() }
+                            },
+                            workspaceMode = settings.workspaceMode,
                         )
                     }
                 }
@@ -221,6 +249,8 @@ fun RootScreen(container: AppContainer) {
                                     onWorkspaceChanged = { section = Section.Chat.key },
                                     showNavigationDrawer = drawerNavigation,
                                     onOpenNavigation = { scope.launch { drawerState.open() } },
+                                    requestedCategory = settingsCategoryRequest,
+                                    navigationRequest = settingsNavigationRequest,
                                 )
                                 else -> ChatScreen(
                                     container = container,
@@ -241,6 +271,113 @@ fun RootScreen(container: AppContainer) {
     pending?.let { approval ->
         ApprovalDialog(approval) { approved -> container.permissions.answer(approved) }
     }
+
+    if (showModelBrowser) {
+        ModelBrowserDialog(
+            container = container,
+            initialProvider = settings.provider,
+            onDismiss = { showModelBrowser = false },
+            onPick = { provider, model ->
+                container.applySettings(
+                    container.settings.value.copy(
+                        models = container.settings.value.models + (provider to model),
+                    ),
+                )
+                showModelBrowser = false
+            },
+        )
+    }
+
+    if (showWorkspaceChooser) {
+        AlertDialog(
+            onDismissRequest = { showWorkspaceChooser = false },
+            title = { Text("Choose workspace") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NavigationDrawerItem(
+                        label = {
+                            Column {
+                                Text("Android device")
+                                Text(
+                                    container.workspace.absolutePath,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        selected = settings.workspaceMode == "android",
+                        onClick = {
+                            showWorkspaceChooser = false
+                            showWorkspaceBrowser = true
+                        },
+                        icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                    )
+                    NavigationDrawerItem(
+                        label = {
+                            Column {
+                                Text("SSH host")
+                                Text(
+                                    if (settings.sshConfigured) {
+                                        "${settings.sshUser}@${settings.sshHost}:${settings.sshRemoteDir.ifBlank { "~" }}"
+                                    } else {
+                                        "Configure a host in Settings → SSH"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        selected = settings.workspaceMode == "ssh",
+                        onClick = {
+                            showWorkspaceChooser = false
+                            if (settings.sshEnabled && settings.sshConfigured) {
+                                container.applySettings(
+                                    container.settings.value.copy(workspaceMode = "ssh"),
+                                )
+                            } else {
+                                settingsCategoryRequest = 6
+                                settingsNavigationRequest++
+                                section = Section.Settings.key
+                            }
+                        },
+                        icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWorkspaceChooser = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showWorkspaceBrowser) {
+        FileBrowserDialog(
+            onPickFolder = { folder ->
+                container.setWorkspace(folder.absolutePath)
+                    .onSuccess {
+                        container.applySettings(
+                            container.settings.value.copy(workspaceMode = "android"),
+                        )
+                        showWorkspaceBrowser = false
+                    }
+                    .onFailure { workspaceError = it.message ?: "Could not switch workspace" }
+            },
+            onPickFile = {},
+            onDismiss = { showWorkspaceBrowser = false },
+            startDirectory = container.workspace,
+        )
+    }
+
+    workspaceError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { workspaceError = null },
+            title = { Text("Workspace could not be changed") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { workspaceError = null }) { Text("OK") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -252,6 +389,10 @@ private fun NavigationDrawerContent(
     onShowAllSessions: () -> Unit,
     onOpenSession: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onBrowseModels: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onChooseWorkspace: () -> Unit,
+    workspaceMode: String,
 ) {
     Column(
         Modifier.fillMaxHeight().padding(vertical = 12.dp),
@@ -329,6 +470,27 @@ private fun NavigationDrawerContent(
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        NavigationDrawerItem(
+            label = { Text("Browse models") },
+            selected = false,
+            onClick = onBrowseModels,
+            icon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        NavigationDrawerItem(
+            label = { Text("Permissions") },
+            selected = false,
+            onClick = onOpenPermissions,
+            icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        NavigationDrawerItem(
+            label = { Text("Workspace: ${if (workspaceMode == "ssh") "SSH" else "Android"}") },
+            selected = false,
+            onClick = onChooseWorkspace,
+            icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
         NavigationDrawerItem(
             label = { Text("Settings") },
             selected = selectedSection == Section.Settings.key,

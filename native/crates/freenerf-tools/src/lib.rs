@@ -133,6 +133,7 @@ impl ToolRegistry {
                 "task_list" => Arc::new(handlers::task_list),
                 "task_stop" => Arc::new(handlers::task_stop),
                 "ssh_exec" => Arc::new(handlers::ssh_exec),
+                "ssh_verify" => Arc::new(handlers::ssh_verify),
                 "ssh_read_file" => Arc::new(handlers::ssh_read_file),
                 "ssh_write_file" => Arc::new(handlers::ssh_write_file),
                 "ssh_list_files" => Arc::new(handlers::ssh_list_files),
@@ -168,7 +169,31 @@ impl ToolRegistry {
     }
 
     pub fn specs(&self) -> Vec<Value> {
-        specs::provider_specs()
+        specs::provider_specs_for(&self.names())
+    }
+
+    pub fn plain_tool_lines(&self) -> String {
+        specs::plain_tool_lines_for(&self.names())
+    }
+
+    pub fn remote_workspace() -> Self {
+        let mut registry = Self::builtin();
+        registry.tools.retain(|name, _| {
+            matches!(
+                name.as_str(),
+                "ssh_exec"
+                    | "ssh_verify"
+                    | "ssh_read_file"
+                    | "ssh_write_file"
+                    | "ssh_list_files"
+                    | "web_search"
+                    | "web_fetch"
+                    | "set_plan"
+                    | "update_step"
+                    | "finish"
+            )
+        });
+        registry
     }
 
     pub fn len(&self) -> usize {
@@ -540,6 +565,22 @@ mod tests {
         let registry = ToolRegistry::builtin();
         assert!(registry.get("nope").is_none());
         assert!(registry.names().contains(&"run_shell".to_string()));
+    }
+
+    #[test]
+    fn remote_workspace_hides_android_local_tools() {
+        let registry = ToolRegistry::remote_workspace();
+        let names = registry.names();
+        assert!(!names.contains(&"run_shell".to_string()));
+        assert!(!names.contains(&"read_file".to_string()));
+        assert!(!names.contains(&"write_file".to_string()));
+        assert!(!names.contains(&"verify".to_string()));
+        assert!(names.contains(&"set_plan".to_string()));
+        assert!(registry.specs().iter().all(|spec| {
+            names
+                .iter()
+                .any(|name| spec["function"]["name"].as_str() == Some(name.as_str()))
+        }));
     }
 
     #[allow(dead_code)]

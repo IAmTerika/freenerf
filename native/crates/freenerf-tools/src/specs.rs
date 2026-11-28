@@ -48,6 +48,20 @@ fn remote_specs() -> Vec<ToolSpec> {
             timeout: 630,
         },
         ToolSpec {
+            name: "ssh_verify",
+            description: "Run a verification command on the configured remote host over SSH. \
+                Use after remote file changes and inspect its exit code before completing.",
+            parameters: object(
+                json!({
+                    "command": {"type": "string"},
+                    "timeout": {"type": "integer", "minimum": 1, "maximum": 600}
+                }),
+                json!(["command"]),
+            ),
+            policy: "exec",
+            timeout: 630,
+        },
+        ToolSpec {
             name: "ssh_read_file",
             description: "Read a UTF-8 file from the configured remote host over SSH. \
                 Relative paths resolve against the remote workspace directory.",
@@ -373,8 +387,13 @@ fn builtin_specs() -> Vec<ToolSpec> {
 
 /// OpenAI-style function specs for provider requests.
 pub fn provider_specs() -> Vec<Value> {
+    provider_specs_for(&[])
+}
+
+pub fn provider_specs_for(names: &[String]) -> Vec<Value> {
     all_specs()
         .into_iter()
+        .filter(|spec| names.is_empty() || names.iter().any(|name| name == spec.name))
         .map(|spec| {
             json!({
                 "type": "function",
@@ -390,8 +409,13 @@ pub fn provider_specs() -> Vec<Value> {
 
 /// The short tool list used by the plain-text fallback protocol.
 pub fn plain_tool_lines() -> String {
+    plain_tool_lines_for(&[])
+}
+
+pub fn plain_tool_lines_for(names: &[String]) -> String {
     all_specs()
         .into_iter()
+        .filter(|spec| names.is_empty() || names.iter().any(|name| name == spec.name))
         .map(|spec| {
             format!(
                 "- {}: {}",

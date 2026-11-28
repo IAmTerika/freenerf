@@ -51,6 +51,30 @@ class ChatPresentationTest {
     }
 
     @Test
+    fun showsOnePlanBeforeStepsExistAndRemovesItAtCompletion() {
+        val request = ChatItem.User("user-1", "Inspect this project")
+        val plan = TaskProgressUi(
+            id = "task-1",
+            title = "Inspect project",
+            status = "running",
+            summary = "",
+            progress = 0,
+            doneSteps = 0,
+            totalSteps = 0,
+            steps = emptyList(),
+        )
+
+        val started = taskPlanItems(listOf(request), plan, runActive = true)
+        val updated = taskPlanItems(started, plan.copy(summary = "Reading files"), runActive = true)
+        val completed = taskPlanItems(updated, plan.copy(status = "completed"), runActive = true)
+
+        assertEquals(1, started.count { it is ChatItem.Plan })
+        assertEquals(1, updated.count { it is ChatItem.Plan })
+        assertEquals("Reading files", (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.summary)
+        assertEquals(listOf(request), completed)
+    }
+
+    @Test
     fun generatedPreviewsAreLimitedToExistingImagesInTheWorkspace() {
         val workspace = java.nio.file.Files.createTempDirectory("freenerf-preview-test").toFile()
         try {

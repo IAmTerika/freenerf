@@ -479,6 +479,12 @@ fn dispatch(method: &str, payload_text: &str) -> String {
                     .get("imageApiKey")
                     .and_then(|v| v.as_str())
                     .map(str::to_string),
+                remote_workspace: (field(&payload, "workspaceMode") == "ssh").then(|| {
+                    field(&payload, "remoteWorkspace")
+                        .to_string()
+                        .trim()
+                        .to_string()
+                }),
             };
 
             let mut agent = match Agent::new(options) {

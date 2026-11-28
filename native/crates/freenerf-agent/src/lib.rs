@@ -71,6 +71,7 @@ pub struct AgentOptions {
     pub session_store: Option<Arc<SessionStore>>,
     pub task_store: Option<Arc<TaskStore>>,
     pub image_api_key: Option<String>,
+    pub remote_workspace: Option<String>,
 }
 
 pub struct Agent {
@@ -97,6 +98,7 @@ pub struct Agent {
     summary_mode: bool,
     active_skills: String,
     background: Arc<BackgroundTasks>,
+    remote_workspace: Option<String>,
 }
 
 impl Agent {
@@ -108,6 +110,13 @@ impl Agent {
     pub fn with_provider(options: AgentOptions, provider: Box<dyn Provider>) -> Result<Self> {
         let mut config = options.config;
         config.validate();
+        let remote_workspace = options.remote_workspace;
+        if remote_workspace.is_some() && !freenerf_tools::has_remote_executor() {
+            return Err(freenerf_core::Error::Tool(
+                "SSH workspace mode is unavailable because no remote executor is configured."
+                    .into(),
+            ));
+        }
 
         let workspace = options.workspace;
         workspace.ensure()?;
@@ -162,13 +171,32 @@ impl Agent {
             event_sink: Arc::clone(&sink),
         });
 
-        let system = prompt::system_prompt(
-            &workspace.root().to_string_lossy(),
+        let registry = Arc::new(if remote_workspace.is_some() {
+            ToolRegistry::remote_workspace()
+        } else {
+            ToolRegistry::builtin()
+        });
+        let local_workspace = workspace.root().to_string_lossy().into_owned();
+        let workspace_label = remote_workspace.as_deref().unwrap_or(&local_workspace);
+        let mut system = prompt::system_prompt(
+            workspace_label,
             config.permission_mode.as_str(),
             &config.custom_prompt,
             provider.capabilities().supports_tools,
             "",
+            &registry.plain_tool_lines(),
         );
+        if remote_workspace.is_some() {
+            system.push_str(
+                "\n\nREMOTE WORKSPACE MODE:\n\
+                 Operate only on the configured SSH host and its remote workspace. The Android \
+                 device's local files and shell are not available in this mode. Use only ssh_* \
+                 tools for remote files and commands. After remote file changes, use ssh_verify \
+                 with an appropriate test or validation command and inspect its exit code before \
+                 declaring completion. Do not claim a local workspace diff; use remote git \
+                 commands through ssh_exec when needed.",
+            );
+        }
 
         Ok(Self {
             provider,
@@ -177,7 +205,7 @@ impl Agent {
             session_store: options.session_store,
             task_manager,
             context,
-            registry: Arc::new(ToolRegistry::builtin()),
+            registry,
             config,
             sink,
             approval: options.approval,
@@ -194,6 +222,7 @@ impl Agent {
             summary_mode: false,
             active_skills: String::new(),
             background,
+            remote_workspace,
         })
     }
 
@@ -268,13 +297,27 @@ impl Agent {
 
     fn refresh_system_prompt(&mut self) {
         let supports_tools = self.provider.capabilities().supports_tools;
-        let prompt = prompt::system_prompt(
-            &self.workspace.root().to_string_lossy(),
+        let local_workspace = self.workspace.root().to_string_lossy().into_owned();
+        let workspace_label = self.remote_workspace.as_deref().unwrap_or(&local_workspace);
+        let mut prompt = prompt::system_prompt(
+            workspace_label,
             self.config.permission_mode.as_str(),
             &self.config.custom_prompt,
             supports_tools,
             &self.active_skills,
+            &self.registry.plain_tool_lines(),
         );
+        if self.remote_workspace.is_some() {
+            prompt.push_str(
+                "\n\nREMOTE WORKSPACE MODE:\n\
+                 Operate only on the configured SSH host and its remote workspace. The Android \
+                 device's local files and shell are not available in this mode. Use only ssh_* \
+                 tools for remote files and commands. After remote file changes, use ssh_verify \
+                 with an appropriate test or validation command and inspect its exit code before \
+                 declaring completion. Do not claim a local workspace diff; use remote git \
+                 commands through ssh_exec when needed.",
+            );
+        }
         if self.messages.is_empty() {
             self.messages.push(Message::system(prompt));
         } else {
@@ -817,7 +860,7 @@ impl Agent {
             self.changes_made = true;
             self.verification_passed = false;
         }
-        if outcome.is_ok() && name == "verify" {
+        if outcome.is_ok() && matches!(name.as_str(), "verify" | "ssh_verify") {
             self.verification_passed = true;
         }
 

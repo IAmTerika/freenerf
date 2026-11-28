@@ -177,6 +177,23 @@ pub fn ssh_exec(_ctx: &ToolContext, args: &Value) -> Result<String> {
     }))
 }
 
+pub fn ssh_verify(_ctx: &ToolContext, args: &Value) -> Result<String> {
+    let command = string_arg(args, "command");
+    if command.trim().is_empty() {
+        return Err(Error::Tool("A verification command is required".into()));
+    }
+    let timeout = args
+        .get("timeout")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(120)
+        .clamp(1, 600);
+    remote_call(serde_json::json!({
+        "op": "verify",
+        "command": command,
+        "timeout": timeout,
+    }))
+}
+
 pub fn ssh_read_file(_ctx: &ToolContext, args: &Value) -> Result<String> {
     remote_call(serde_json::json!({
         "op": "read_file",
