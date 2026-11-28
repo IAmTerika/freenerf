@@ -58,10 +58,15 @@ class ChatPresentationTest {
             title = "Inspect project",
             status = "running",
             summary = "",
+            description = "Inspect the repository and explain the issue",
             progress = 0,
             doneSteps = 0,
             totalSteps = 0,
             steps = emptyList(),
+            activity = listOf(
+                TaskActivityUi("tool", "Tool read_file completed"),
+                TaskActivityUi("error", "A command failed"),
+            ),
         )
 
         val started = taskPlanItems(listOf(request), plan, runActive = true)
@@ -71,6 +76,17 @@ class ChatPresentationTest {
         assertEquals(1, started.count { it is ChatItem.Plan })
         assertEquals(1, updated.count { it is ChatItem.Plan })
         assertEquals("Reading files", (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.summary)
+        assertEquals(
+            "Inspect the repository and explain the issue",
+            (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.description,
+        )
+        assertEquals(
+            listOf(
+                TaskActivityUi("tool", "Tool read_file completed"),
+                TaskActivityUi("error", "A command failed"),
+            ),
+            (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.activity,
+        )
         assertEquals(listOf(request), completed)
     }
 

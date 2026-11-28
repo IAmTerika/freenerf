@@ -36,6 +36,10 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
                 KEY_KEEP_FREELLM_SERVER_WARM,
                 defaults.keepFreeLlmServerWarm,
             ),
+            keepAliveIntervalMinutes = prefs.getInt(
+                KEY_KEEP_ALIVE_INTERVAL_MINUTES,
+                defaults.keepAliveIntervalMinutes,
+            ).coerceIn(1, 60),
             permissionMode = prefs.getString(KEY_PERMISSION, defaults.permissionMode)
                 ?.takeIf { it in AppSettings.PERMISSION_MODES } ?: defaults.permissionMode,
             customPrompt = prefs.getString(KEY_PROMPT, defaults.customPrompt) ?: "",
@@ -76,6 +80,10 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putInt(KEY_MAX_STEPS, settings.maxSteps)
             .putBoolean(KEY_STREAMING, settings.streaming)
             .putBoolean(KEY_KEEP_FREELLM_SERVER_WARM, settings.keepFreeLlmServerWarm)
+            .putInt(
+                KEY_KEEP_ALIVE_INTERVAL_MINUTES,
+                settings.keepAliveIntervalMinutes.coerceIn(1, 60),
+            )
             .putString(KEY_PERMISSION, settings.permissionMode)
             .putString(KEY_PROMPT, settings.customPrompt)
             .putString(KEY_IMAGE_MODEL, settings.imageModel)
@@ -136,6 +144,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_MAX_STEPS = "max_steps"
         const val KEY_STREAMING = "streaming"
         const val KEY_KEEP_FREELLM_SERVER_WARM = "keep_freellm_server_warm"
+        const val KEY_KEEP_ALIVE_INTERVAL_MINUTES = "keep_alive_interval_minutes"
         const val KEY_PERMISSION = "permission_mode"
         const val KEY_PROMPT = "custom_prompt"
         const val KEY_IMAGE_MODEL = "image_model"

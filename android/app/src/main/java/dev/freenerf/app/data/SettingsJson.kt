@@ -81,6 +81,7 @@ object SettingsJson {
             maxSteps = json.optInt("max_agent_steps", current.maxSteps).coerceIn(1, 100),
             streaming = json.optBoolean("streaming", current.streaming),
             keepFreeLlmServerWarm = current.keepFreeLlmServerWarm,
+            keepAliveIntervalMinutes = current.keepAliveIntervalMinutes,
             permissionMode = json.optString("permission_mode", current.permissionMode)
                 .takeIf { it in AppSettings.PERMISSION_MODES } ?: current.permissionMode,
             customPrompt = json.optString("custom_prompt", current.customPrompt),

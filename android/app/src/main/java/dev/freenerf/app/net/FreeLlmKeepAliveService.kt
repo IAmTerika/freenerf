@@ -31,6 +31,7 @@ class FreeLlmKeepAliveService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pingJob: Job? = null
     private var activeEndpoint: String? = null
+    private var activeIntervalMinutes: Int? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -43,6 +44,7 @@ class FreeLlmKeepAliveService : Service() {
         if (intent?.action == ACTION_STOP) {
             pingJob?.cancel()
             activeEndpoint = null
+            activeIntervalMinutes = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -52,17 +54,23 @@ class FreeLlmKeepAliveService : Service() {
         if (!settings.keepFreeLlmServerWarm) {
             pingJob?.cancel()
             activeEndpoint = null
+            activeIntervalMinutes = null
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
         val baseUrl = intent?.getStringExtra(EXTRA_BASE_URL)
             ?: settings.effectiveBaseUrl("freellmapi")
+        val intervalMinutes = intent
+            ?.getIntExtra(EXTRA_INTERVAL_MINUTES, settings.keepAliveIntervalMinutes)
+            ?.coerceIn(1, 60)
+            ?: settings.keepAliveIntervalMinutes.coerceIn(1, 60)
         val probeUrl = try {
             KeepAliveEndpoint.modelsUrl(baseUrl)
         } catch (error: IllegalArgumentException) {
             pingJob?.cancel()
             activeEndpoint = null
+            activeIntervalMinutes = null
             startAsForeground(notification("Invalid FreeLLMAPI URL"))
             updateNotification("Check the FreeLLMAPI base URL in Settings")
             stopSelf(startId)
@@ -70,30 +78,36 @@ class FreeLlmKeepAliveService : Service() {
         } catch (error: java.net.URISyntaxException) {
             pingJob?.cancel()
             activeEndpoint = null
+            activeIntervalMinutes = null
             startAsForeground(notification("Invalid FreeLLMAPI URL"))
             updateNotification(error.message ?: "Check the FreeLLMAPI base URL in Settings")
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        if (pingJob?.isActive == true && activeEndpoint == probeUrl.toString()) {
+        if (
+            pingJob?.isActive == true &&
+            activeEndpoint == probeUrl.toString() &&
+            activeIntervalMinutes == intervalMinutes
+        ) {
             return START_STICKY
         }
 
         startAsForeground(notification("Connecting to FreeLLMAPI…"))
         activeEndpoint = probeUrl.toString()
+        activeIntervalMinutes = intervalMinutes
         pingJob?.cancel()
         pingJob = serviceScope.launch {
             while (isActive) {
                 val status = try {
-                    checkServer(probeUrl)
+                    checkServer(probeUrl, intervalMinutes)
                 } catch (error: IOException) {
-                    "Could not reach server; retrying in 10 minutes"
+                    "Could not reach server; retrying in $intervalMinutes minutes"
                 } catch (error: CancellationException) {
                     throw error
                 }
                 updateNotification(status)
-                delay(PING_INTERVAL_MS)
+                delay(intervalMinutes * 60 * 1000L)
             }
         }
         return START_STICKY
@@ -165,7 +179,7 @@ class FreeLlmKeepAliveService : Service() {
             .createNotificationChannel(channel)
     }
 
-    private fun checkServer(url: URL): String {
+    private fun checkServer(url: URL, intervalMinutes: Int): String {
         val connection = url.openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "GET"
@@ -174,8 +188,9 @@ class FreeLlmKeepAliveService : Service() {
             connection.setRequestProperty("Accept", "application/json")
             val statusCode = connection.responseCode
             when (statusCode) {
-                in 200..499 -> "Server reached · HTTP $statusCode · next check in 10 min"
-                else -> "Server returned HTTP $statusCode · retrying in 10 min"
+                in 200..499 ->
+                    "Server reached · HTTP $statusCode · next check in $intervalMinutes min"
+                else -> "Server returned HTTP $statusCode · retrying in $intervalMinutes min"
             }
         } finally {
             connection.disconnect()
@@ -185,15 +200,21 @@ class FreeLlmKeepAliveService : Service() {
     companion object {
         private const val ACTION_STOP = "dev.freenerf.app.action.STOP_SERVER_KEEP_ALIVE"
         private const val EXTRA_BASE_URL = "base_url"
+        private const val EXTRA_INTERVAL_MINUTES = "interval_minutes"
         private const val CHANNEL_ID = "freellmapi_keep_alive"
         private const val NOTIFICATION_ID = 4102
-        private const val PING_INTERVAL_MS = 10 * 60 * 1000L
         private const val REQUEST_TIMEOUT_MS = 15_000
 
-        fun setEnabled(context: Context, enabled: Boolean, baseUrl: String) {
+        fun setEnabled(
+            context: Context,
+            enabled: Boolean,
+            baseUrl: String,
+            intervalMinutes: Int = 10,
+        ) {
             val intent = Intent(context, FreeLlmKeepAliveService::class.java)
             if (enabled) {
                 intent.putExtra(EXTRA_BASE_URL, baseUrl)
+                intent.putExtra(EXTRA_INTERVAL_MINUTES, intervalMinutes.coerceIn(1, 60))
                 ContextCompat.startForegroundService(context, intent)
             } else {
                 context.stopService(intent)

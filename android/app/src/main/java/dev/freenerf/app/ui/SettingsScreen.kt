@@ -769,6 +769,9 @@ private fun ProvidersTab(
         mutableStateOf(settings.baseUrls[provider].orEmpty())
     }
     var browser by remember { mutableStateOf(false) }
+    var keepAliveIntervalText by remember(settings.keepAliveIntervalMinutes) {
+        mutableStateOf(settings.keepAliveIntervalMinutes.toString())
+    }
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -896,7 +899,7 @@ private fun ProvidersTab(
         SettingCard("FreeLLMAPI") {
             SwitchRow(
                 title = "Keep server warm",
-                description = "Send a lightweight request every 10 minutes.",
+                description = "Send a lightweight request every ${settings.keepAliveIntervalMinutes} minutes.",
                 checked = settings.keepFreeLlmServerWarm,
                 onCheckedChange = { enabled ->
                     if (
@@ -917,6 +920,42 @@ private fun ProvidersTab(
                     }
                 },
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = keepAliveIntervalText,
+                    onValueChange = { value ->
+                        if (value.length <= 2 && value.all(Char::isDigit)) {
+                            keepAliveIntervalText = value
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Interval in minutes") },
+                    supportingText = { Text("Choose 1–60 minutes") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                TextButton(
+                    onClick = {
+                        val interval = keepAliveIntervalText.toIntOrNull()
+                        if (interval == null || interval !in 1..60) {
+                            notify("Enter an interval from 1 to 60 minutes")
+                        } else {
+                            apply(
+                                container.settings.value.copy(
+                                    keepAliveIntervalMinutes = interval,
+                                ),
+                                "Keep-alive interval set to $interval minutes",
+                            )
+                        }
+                    },
+                ) {
+                    Text("Save")
+                }
+            }
             Text(
                 "Keeps the configured FreeLLMAPI server from sleeping while enabled. " +
                     "Android shows an ongoing notification; power-saving modes can delay " +

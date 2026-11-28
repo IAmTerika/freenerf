@@ -27,6 +27,7 @@ data class AppSettings(
     val maxSteps: Int = 25,
     val streaming: Boolean = true,
     val keepFreeLlmServerWarm: Boolean = false,
+    val keepAliveIntervalMinutes: Int = 10,
     val permissionMode: String = "normal",
     val customPrompt: String = "",
     val imageModel: String = "gpt-image-1",

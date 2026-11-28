@@ -75,12 +75,16 @@ class SettingsJsonTest {
 
     @Test
     fun keepsKeepAlivePreferenceWhenImportingProviderSettings() {
-        val current = AppSettings(keepFreeLlmServerWarm = true)
+        val current = AppSettings(
+            keepFreeLlmServerWarm = true,
+            keepAliveIntervalMinutes = 23,
+        )
         val (settings, _) = SettingsJson.parseConfig(
             JSONObject("""{"provider":"freellmapi"}"""),
             current,
         )
         assertTrue(settings.keepFreeLlmServerWarm)
+        assertEquals(23, settings.keepAliveIntervalMinutes)
     }
 
     @Test

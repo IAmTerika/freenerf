@@ -3,6 +3,7 @@ package dev.freenerf.app.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -635,7 +636,11 @@ private fun TaskProgressCard(task: TaskProgressUi) {
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(
+            Modifier
+                .animateContentSize()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -648,31 +653,32 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     Icons.Filled.AccountTree,
                     contentDescription = null,
                     tint = color,
+                    modifier = Modifier.size(18.dp),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
                         task.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         buildString {
-                            append(task.status.replace('_', ' ').replaceFirstChar { it.uppercase() })
+                            append(task.status.replace('_', ' '))
                             if (task.totalSteps > 0) {
                                 append(" · ${task.doneSteps}/${task.totalSteps} steps")
                             }
                         },
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (task.status == "running") {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
                 } else {
                     Text(
                         "${task.progress}%",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelSmall,
                         color = color,
                     )
                 }
@@ -682,7 +688,7 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (task.totalSteps > 0) {
+            if (expanded && task.totalSteps > 0) {
                 LinearProgressIndicator(
                     progress = { task.progress / 100f },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -695,6 +701,25 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
+                    if (task.description.isNotBlank()) {
+                        Text(
+                            "Input",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            task.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (task.steps.isNotEmpty()) {
+                        Text(
+                            "Plan",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     task.steps.forEachIndexed { index, step ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -729,7 +754,30 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                             }
                         }
                     }
+                    if (task.activity.isNotEmpty()) {
+                        Text(
+                            "Activity and tool output",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        task.activity.takeLast(12).forEach { activity ->
+                            Text(
+                                activity.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (activity.level == "error") {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
                     if (task.summary.isNotBlank()) {
+                        Text(
+                            "Result",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
                             task.summary,
                             style = MaterialTheme.typography.bodySmall,

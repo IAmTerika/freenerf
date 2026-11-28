@@ -60,15 +60,20 @@ data class Usage(val input: Long = 0, val output: Long = 0, val total: Long = 0)
 data class TaskStepUi(val title: String, val status: String, val detail: String)
 
 @Immutable
+data class TaskActivityUi(val level: String, val message: String)
+
+@Immutable
 data class TaskProgressUi(
     val id: String,
     val title: String,
     val status: String,
     val summary: String,
+    val description: String = "",
     val progress: Int,
     val doneSteps: Int,
     val totalSteps: Int,
     val steps: List<TaskStepUi>,
+    val activity: List<TaskActivityUi> = emptyList(),
 )
 
 @Immutable
@@ -570,6 +575,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
         }
+        val activityJson = task.optJSONArray("logs")
+        val activity = buildList {
+            if (activityJson != null) {
+                for (index in 0 until activityJson.length()) {
+                    val log = activityJson.optJSONObject(index) ?: continue
+                    val message = log.optString("message").trim()
+                    if (message.isNotEmpty()) {
+                        add(TaskActivityUi(log.optString("level", "info"), message))
+                    }
+                }
+            }
+        }
         return TaskProgressUi(
             id = task.optString(
                 "task_id",
@@ -578,10 +595,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             title = task.optString("title", "Current task"),
             status = task.optString("status", "running"),
             summary = task.optString("summary"),
+            description = task.optString("description"),
             progress = task.optInt("progress").coerceIn(0, 100),
             doneSteps = task.optInt("done_steps"),
             totalSteps = task.optInt("step_count", steps.size),
             steps = steps,
+            activity = activity,
         )
     }
 

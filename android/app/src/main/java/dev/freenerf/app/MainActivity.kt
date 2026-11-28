@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
                 this,
                 true,
                 settings.effectiveBaseUrl("freellmapi"),
+                settings.keepAliveIntervalMinutes,
             )
         }
     }

@@ -102,11 +102,17 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
         val keepAliveChanged = previous.keepFreeLlmServerWarm != updated.keepFreeLlmServerWarm
         val endpointChanged = previous.effectiveBaseUrl("freellmapi") !=
             updated.effectiveBaseUrl("freellmapi")
-        if (keepAliveChanged || (updated.keepFreeLlmServerWarm && endpointChanged)) {
+        val keepAliveIntervalChanged =
+            previous.keepAliveIntervalMinutes != updated.keepAliveIntervalMinutes
+        if (
+            keepAliveChanged ||
+            (updated.keepFreeLlmServerWarm && (endpointChanged || keepAliveIntervalChanged))
+        ) {
             FreeLlmKeepAliveService.setEnabled(
                 appContext,
                 updated.keepFreeLlmServerWarm,
                 updated.effectiveBaseUrl("freellmapi"),
+                updated.keepAliveIntervalMinutes,
             )
         }
     }
