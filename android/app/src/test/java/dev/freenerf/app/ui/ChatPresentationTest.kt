@@ -91,6 +91,53 @@ class ChatPresentationTest {
     }
 
     @Test
+    fun keepsToolLabelsAndOutputInsideTheTaskCard() {
+        val request = ChatItem.User("user-1", "Inspect over SSH")
+        val assistant = ChatItem.Assistant("assistant-1", "", streaming = true)
+        val task = TaskProgressUi(
+            id = "task-1",
+            title = "Inspect over SSH",
+            status = "running",
+            summary = "",
+            progress = 0,
+            doneSteps = 0,
+            totalSteps = 0,
+            steps = emptyList(),
+        )
+        val plan = ChatItem.Plan("plan-task-1", task)
+        val startedTool = ToolCard(
+            callId = "call-1",
+            name = "ssh_exec",
+            summary = "Run a command on the SSH host",
+            args = """{"command":"pwd"}""",
+            policy = "exec",
+        )
+
+        val (updatedTask, updatedItems) =
+            addTaskToolToPlan(listOf(request, plan, assistant), task, startedTool)
+
+        assertEquals(listOf(startedTool), updatedTask.toolCalls)
+        val updatedPlan = updatedItems.single { it is ChatItem.Plan } as ChatItem.Plan
+        assertEquals(listOf(startedTool), updatedPlan.progress.toolCalls)
+        assertTrue((updatedItems.last() as ChatItem.Assistant).tools.isEmpty())
+
+        val completedTool = startedTool.copy(
+            status = ToolStatus.Completed,
+            output = "Exit code: 0\n/home/project",
+        )
+        val (completedTask, _) = addTaskToolToPlan(updatedItems, updatedTask, completedTool)
+        assertEquals(1, completedTask.toolCalls.size)
+        assertEquals("Exit code: 0\n/home/project", completedTask.toolCalls.single().output)
+
+        val refreshedFromNative = retainTaskTools(
+            completedTask,
+            task.copy(title = "Updated plan"),
+        )
+        assertEquals("Updated plan", refreshedFromNative.title)
+        assertEquals(listOf(completedTool), refreshedFromNative.toolCalls)
+    }
+
+    @Test
     fun generatedPreviewsAreLimitedToExistingImagesInTheWorkspace() {
         val workspace = java.nio.file.Files.createTempDirectory("freenerf-preview-test").toFile()
         try {

@@ -74,6 +74,7 @@ data class TaskProgressUi(
     val totalSteps: Int,
     val steps: List<TaskStepUi>,
     val activity: List<TaskActivityUi> = emptyList(),
+    val toolCalls: List<ToolCard> = emptyList(),
 )
 
 @Immutable
@@ -410,7 +411,18 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     args = event.opt("args")?.toString().orEmpty(),
                     policy = event.optString("policy"),
                 )
-                _state.update { state -> state.copy(items = attachTool(state.items, card)) }
+                _state.update { state ->
+                    val task = state.task
+                    if (task == null) {
+                        state
+                    } else {
+                        val (updatedTask, updatedItems) = addTaskToolToPlan(state.items, task, card)
+                        state.copy(
+                            task = updatedTask,
+                            items = updatedItems,
+                        )
+                    }
+                }
             }
 
             "tool_completed" -> updateTool(event, failed = false)
@@ -420,23 +432,22 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val callId = event.optString("call_id")
                 val message = event.optString("message")
                 _state.update { state ->
-                    state.copy(
-                        items = state.items.map { item ->
-                            if (item is ChatItem.Assistant) {
-                                item.copy(
-                                    tools = item.tools.map { card ->
-                                        if (card.callId == callId && card.output != message) {
-                                            card.copy(output = message)
-                                        } else {
-                                            card
-                                        }
-                                    },
-                                )
-                            } else {
-                                item
-                            }
-                        },
-                    )
+                    val task = state.task
+                    val taskTool = task?.toolCalls?.any { it.callId == callId } == true
+                    if (task != null && taskTool) {
+                        val updatedTask = task.copy(
+                            toolCalls = task.toolCalls.map { card ->
+                                if (card.callId == callId && card.output != message) {
+                                    card.copy(output = message)
+                                } else {
+                                    card
+                                }
+                            },
+                        )
+                        state.copy(task = updatedTask, items = updatePlanProgress(state.items, updatedTask))
+                    } else {
+                        state
+                    }
                 }
             }
 
@@ -452,8 +463,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
             "task_started", "task_updated" -> {
                 event.optJSONObject("task")?.let { task ->
-                    val progress = taskProgress(task)
                     _state.update {
+                        val progress = retainTaskTools(it.task, taskProgress(task))
                         val runActive = it.busy
                         it.copy(
                             task = progress.takeIf {
@@ -496,59 +507,30 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private fun updateTool(event: JSONObject, failed: Boolean) {
         val callId = event.optString("call_id")
         _state.update { state ->
-            state.copy(
-                items = state.items.map { item ->
-                    if (item is ChatItem.Assistant) {
-                        item.copy(
-                            tools = item.tools.map { card ->
-                                if (card.callId == callId) {
-                                    card.copy(
-                                        status = if (failed) ToolStatus.Failed else ToolStatus.Completed,
-                                        output = if (failed) {
-                                            event.optString("error")
-                                        } else {
-                                            event.optString("output")
-                                        },
-                                        imagePaths = if (!failed &&
-                                            card.name in setOf("generate_image", "image_create")
-                                        ) {
-                                            generatedImagePaths(
-                                                event.optString("output"),
-                                                container.mirror.root,
-                                            )
-                                        } else {
-                                            emptyList()
-                                        },
-                                        elapsed = event.optDouble("elapsed", 0.0),
-                                    )
-                                } else {
-                                    card
-                                }
-                            },
-                        )
-                    } else {
-                        item
-                    }
-                },
-            )
-        }
-    }
-
-    private fun attachTool(items: List<ChatItem>, card: ToolCard): List<ChatItem> {
-        val index = items.indexOfLast { it is ChatItem.Assistant }
-        if (index == -1) {
-            return items + ChatItem.Assistant(
-                id = "tools-${card.callId}",
-                text = "",
-                streaming = false,
-                tools = listOf(card),
-            )
-        }
-        return items.mapIndexed { position, item ->
-            if (position == index && item is ChatItem.Assistant) {
-                item.copy(tools = item.tools + card)
+            val update: (ToolCard) -> ToolCard = { card ->
+                if (card.callId == callId) {
+                    card.copy(
+                        status = if (failed) ToolStatus.Failed else ToolStatus.Completed,
+                        output = if (failed) event.optString("error") else event.optString("output"),
+                        imagePaths = if (!failed &&
+                            card.name in setOf("generate_image", "image_create")
+                        ) {
+                            generatedImagePaths(event.optString("output"), container.mirror.root)
+                        } else {
+                            emptyList()
+                        },
+                        elapsed = event.optDouble("elapsed", 0.0),
+                    )
+                } else {
+                    card
+                }
+            }
+            val task = state.task
+            if (task?.toolCalls?.any { it.callId == callId } == true) {
+                val updatedTask = task.copy(toolCalls = task.toolCalls.map(update))
+                state.copy(task = updatedTask, items = updatePlanProgress(state.items, updatedTask))
             } else {
-                item
+                state
             }
         }
     }
@@ -581,7 +563,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 for (index in 0 until activityJson.length()) {
                     val log = activityJson.optJSONObject(index) ?: continue
                     val message = log.optString("message").trim()
-                    if (message.isNotEmpty()) {
+                    if (message.isNotEmpty() && !message.startsWith("Tool ")) {
                         add(TaskActivityUi(log.optString("level", "info"), message))
                     }
                 }
@@ -640,6 +622,45 @@ internal fun taskPlanItems(
     } else {
         withoutPlanItems(items)
     }
+
+internal fun upsertTaskTool(tools: List<ToolCard>, tool: ToolCard): List<ToolCard> {
+    val index = tools.indexOfFirst { it.callId == tool.callId }
+    return if (index < 0) {
+        tools + tool
+    } else {
+        tools.toMutableList().also { it[index] = tool }
+    }
+}
+
+internal fun retainTaskTools(
+    previous: TaskProgressUi?,
+    updated: TaskProgressUi,
+): TaskProgressUi {
+    if (previous?.id != updated.id || previous.toolCalls.isEmpty()) return updated
+    return updated.copy(
+        toolCalls = previous.toolCalls.fold(updated.toolCalls, ::upsertTaskTool),
+    )
+}
+
+internal fun addTaskToolToPlan(
+    items: List<ChatItem>,
+    task: TaskProgressUi,
+    tool: ToolCard,
+): Pair<TaskProgressUi, List<ChatItem>> {
+    val updatedTask = task.copy(toolCalls = upsertTaskTool(task.toolCalls, tool))
+    return updatedTask to updatePlanProgress(items, updatedTask)
+}
+
+internal fun updatePlanProgress(
+    items: List<ChatItem>,
+    progress: TaskProgressUi,
+): List<ChatItem> = items.map { item ->
+    if (item is ChatItem.Plan && item.progress.id == progress.id) {
+        item.copy(progress = progress)
+    } else {
+        item
+    }
+}
 
 internal fun generatedImagePaths(output: String, workspaceRoot: File): List<String> {
     val canonicalRoot = workspaceRoot.canonicalFile

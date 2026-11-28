@@ -756,7 +756,7 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     }
                     if (task.activity.isNotEmpty()) {
                         Text(
-                            "Activity and tool output",
+                            "Activity",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -771,6 +771,14 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                                 },
                             )
                         }
+                    }
+                    if (task.toolCalls.isNotEmpty()) {
+                        Text(
+                            "Tools",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        task.toolCalls.forEach { tool -> ToolCardView(tool) }
                     }
                     if (task.summary.isNotBlank()) {
                         Text(
