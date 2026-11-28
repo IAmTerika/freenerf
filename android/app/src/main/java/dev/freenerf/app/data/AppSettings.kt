@@ -45,6 +45,7 @@ data class AppSettings(
     val customAccent: String = "",
     val dynamicColor: Boolean = true,
     val amoledBlack: Boolean = false,
+    val drawerNavigation: Boolean = false,
 
     /** Tone mapping shape: "standard", "medium" or "high" contrast. */
     val themeContrast: String = "standard",

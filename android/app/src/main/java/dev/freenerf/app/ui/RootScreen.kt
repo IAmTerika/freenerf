@@ -1,55 +1,73 @@
 package dev.freenerf.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
+import kotlinx.coroutines.launch
 
 /**
  * Three top-level sections, the same split the terminal app uses: Chat is the
  * live conversation, Sessions is history and Settings is the settings centre.
  *
- * The shell is adaptive: a navigation rail on tablets and foldables, a bottom
- * bar on phones. Both ViewModels are hoisted here so switching section never
- * recreates a screen or reloads its data — the whole tab is already warm when
- * it becomes visible.
+ * The shell is adaptive: a navigation rail on larger screens, a bottom bar on
+ * phones, or an optional swipe-in drawer. ViewModels are hoisted so switching
+ * section never recreates a screen or reloads its data.
  */
 private enum class Section(val key: String, val label: String, val icon: ImageVector) {
     Chat("chat", "Chat", Icons.AutoMirrored.Filled.Chat),
@@ -67,105 +85,152 @@ fun RootScreen(container: AppContainer) {
     var section by rememberSaveable { mutableStateOf(Section.Chat.key) }
     val chat: ChatViewModel = viewModel(factory = ChatViewModel.Factory(container))
     val sessions: SessionsViewModel = viewModel(factory = SessionsViewModel.Factory(container))
+    val settings by container.settings.collectAsStateWithLifecycle()
+    val sessionState by sessions.state.collectAsStateWithLifecycle()
+    val chatState by chat.state.collectAsStateWithLifecycle()
     val pending by container.permissions.current.collectAsStateWithLifecycle()
     val stateHolder = rememberSaveableStateHolder()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Material 3 window classes: compact phones get the bottom bar, medium
-        // and expanded widths get a rail so content keeps its full height.
-        val useRail = maxWidth >= 600.dp
+        val drawerNavigation = settings.drawerNavigation
+        val useRail = maxWidth >= 600.dp && !drawerNavigation
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
-            // Each screen owns its app bar and its insets; the shell only
-            // reserves room for navigation, so nothing is padded twice.
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp,
+        LaunchedEffect(drawerState.isOpen) {
+            if (drawerState.isOpen) sessions.refresh()
+        }
+
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = drawerNavigation,
+            drawerContent = {
+                if (drawerNavigation) {
+                    ModalDrawerSheet(
+                        modifier = Modifier.widthIn(min = 260.dp, max = 360.dp).fillMaxWidth(0.35f),
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Section.entries.forEach { entry ->
-                            NavigationBarItem(
-                                selected = section == entry.key,
-                                onClick = { section = entry.key },
-                                icon = { Icon(entry.icon, contentDescription = entry.label) },
-                                label = { Text(entry.label) },
-                            )
-                        }
+                        NavigationDrawerContent(
+                            sessions = sessionState.sessions,
+                            currentSessionId = chatState.sessionId,
+                            selectedSection = section,
+                            onNewSession = {
+                                chat.startNew()
+                                section = Section.Chat.key
+                                scope.launch { drawerState.close() }
+                            },
+                            onShowAllSessions = {
+                                section = Section.Sessions.key
+                                scope.launch { drawerState.close() }
+                            },
+                            onOpenSession = { id ->
+                                chat.openSession(id)
+                                section = Section.Chat.key
+                                scope.launch { drawerState.close() }
+                            },
+                            onOpenSettings = {
+                                section = Section.Settings.key
+                                scope.launch { drawerState.close() }
+                            },
+                        )
                     }
                 }
             },
-        ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        header = {
-                            Spacer(Modifier.height(12.dp))
-                            Box(
-                                Modifier
-                                    .size(48.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        MaterialTheme.shapes.large,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "F",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (!useRail && !drawerNavigation) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            tonalElevation = 0.dp,
+                        ) {
+                            Section.entries.forEach { entry ->
+                                NavigationBarItem(
+                                    selected = section == entry.key,
+                                    onClick = { section = entry.key },
+                                    icon = { Icon(entry.icon, contentDescription = entry.label) },
+                                    label = { Text(entry.label) },
                                 )
                             }
-                            Spacer(Modifier.height(20.dp))
-                        },
-                    ) {
-                        Section.entries.forEach { entry ->
-                            NavigationRailItem(
-                                selected = section == entry.key,
-                                onClick = { section = entry.key },
-                                icon = { Icon(entry.icon, contentDescription = entry.label) },
-                                label = { Text(entry.label) },
-                            )
                         }
                     }
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    )
-                }
+                },
+            ) { padding ->
+                Row(Modifier.fillMaxSize().padding(padding)) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            header = {
+                                Spacer(Modifier.height(12.dp))
+                                Box(
+                                    Modifier
+                                        .size(48.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.primaryContainer,
+                                            MaterialTheme.shapes.large,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "F",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                                Spacer(Modifier.height(20.dp))
+                            },
+                        ) {
+                            Section.entries.forEach { entry ->
+                                NavigationRailItem(
+                                    selected = section == entry.key,
+                                    onClick = { section = entry.key },
+                                    icon = { Icon(entry.icon, contentDescription = entry.label) },
+                                    label = { Text(entry.label) },
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        )
+                    }
 
-                Box(Modifier.weight(1f)) {
-                    // Keep each section's state (scroll position, settings tab,
-                    // search query) across switches without keeping its
-                    // composition alive.
-                    stateHolder.SaveableStateProvider(section) {
-                        when (section) {
-                            Section.Sessions.key -> SessionsScreen(
-                                container = container,
-                                viewModel = sessions,
-                                onOpenSession = { id ->
-                                    chat.openSession(id)
-                                    section = Section.Chat.key
-                                },
-                                onNewSession = {
-                                    chat.startNew()
-                                    section = Section.Chat.key
-                                },
-                            )
-                            Section.Settings.key -> SettingsScreen(
-                                container = container,
-                                onWorkspaceChanged = { section = Section.Chat.key },
-                            )
-                            else -> ChatScreen(
-                                container = container,
-                                viewModel = chat,
-                                onOpenSessions = { section = Section.Sessions.key },
-                            )
+                    Box(Modifier.weight(1f)) {
+                        stateHolder.SaveableStateProvider(section) {
+                            when (section) {
+                                Section.Sessions.key -> SessionsScreen(
+                                    container = container,
+                                    viewModel = sessions,
+                                    onOpenSession = { id ->
+                                        chat.openSession(id)
+                                        section = Section.Chat.key
+                                    },
+                                    onNewSession = {
+                                        chat.startNew()
+                                        section = Section.Chat.key
+                                    },
+                                    showNavigationDrawer = drawerNavigation,
+                                    onOpenNavigation = { scope.launch { drawerState.open() } },
+                                )
+                                Section.Settings.key -> SettingsScreen(
+                                    container = container,
+                                    onWorkspaceChanged = { section = Section.Chat.key },
+                                    showNavigationDrawer = drawerNavigation,
+                                    onOpenNavigation = { scope.launch { drawerState.open() } },
+                                )
+                                else -> ChatScreen(
+                                    container = container,
+                                    viewModel = chat,
+                                    onOpenSessions = { section = Section.Sessions.key },
+                                    showNavigationDrawer = drawerNavigation,
+                                    reserveSystemNavigationInset = useRail || drawerNavigation,
+                                    onOpenNavigation = { scope.launch { drawerState.open() } },
+                                )
+                            }
                         }
                     }
                 }
@@ -175,6 +240,102 @@ fun RootScreen(container: AppContainer) {
 
     pending?.let { approval ->
         ApprovalDialog(approval) { approved -> container.permissions.answer(approved) }
+    }
+}
+
+@Composable
+private fun NavigationDrawerContent(
+    sessions: List<org.json.JSONObject>,
+    currentSessionId: String?,
+    selectedSection: String,
+    onNewSession: () -> Unit,
+    onShowAllSessions: () -> Unit,
+    onOpenSession: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxHeight().padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "F",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Text("FreeNerf", style = MaterialTheme.typography.titleMedium)
+        }
+        FilledTonalButton(
+            onClick = onNewSession,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text("New session")
+        }
+        NavigationDrawerItem(
+            label = { Text("All sessions") },
+            selected = selectedSection == Section.Sessions.key,
+            onClick = onShowAllSessions,
+            icon = { Icon(Icons.Filled.History, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Text(
+            "RECENT",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 28.dp, top = 14.dp, bottom = 4.dp),
+        )
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+        ) {
+            if (sessions.isEmpty()) {
+                Text(
+                    "No sessions yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                )
+            } else {
+                sessions.take(8).forEach { session ->
+                    val id = session.optString("id")
+                    NavigationDrawerItem(
+                        label = {
+                            Text(
+                                session.optString("title").ifBlank { "Untitled session" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        selected = id == currentSessionId,
+                        onClick = { onOpenSession(id) },
+                        icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        NavigationDrawerItem(
+            label = { Text("Settings") },
+            selected = selectedSection == Section.Settings.key,
+            onClick = onOpenSettings,
+            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
     }
 }
 

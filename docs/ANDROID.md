@@ -61,10 +61,11 @@ loop, providers and shell execution.
   previews for workspace-contained image outputs, task plans inserted and
   updated beside their originating request, inline workspace diffs, tool cards
   with expandable args/output, usage counters, cancel button, session browser with
-  search/rename/close/delete, task list with plan progress, animated settings
+  search/rename/close/delete, active task plans, animated settings
   categories for providers, models, appearance, temperature, permissions and
-  workspace, plus a blocking approval dialog. Provider API keys are managed
-  alongside provider configuration instead of in a separate settings tab.
+  workspace, plus an optional swipe-in navigation drawer with recent sessions.
+  Provider API keys are managed alongside provider configuration instead of
+  in a separate settings tab.
 - **FreeLLMAPI keep-alive**: optional foreground service that requests the
   configured `/models` endpoint every 10 minutes and shows an ongoing
   notification. Android power-saving modes can defer requests and Android may

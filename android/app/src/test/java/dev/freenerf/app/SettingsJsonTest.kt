@@ -82,4 +82,14 @@ class SettingsJsonTest {
         )
         assertTrue(settings.keepFreeLlmServerWarm)
     }
+
+    @Test
+    fun keepsNavigationPreferenceWhenImportingProviderSettings() {
+        val current = AppSettings(drawerNavigation = true)
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertTrue(settings.drawerNavigation)
+    }
 }

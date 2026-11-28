@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
@@ -123,6 +125,9 @@ fun ChatScreen(
     container: AppContainer,
     viewModel: ChatViewModel,
     onOpenSessions: () -> Unit,
+    showNavigationDrawer: Boolean,
+    reserveSystemNavigationInset: Boolean,
+    onOpenNavigation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -178,6 +183,13 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             LargeTopAppBar(
+                navigationIcon = {
+                    if (showNavigationDrawer) {
+                        IconButton(onClick = onOpenNavigation) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Open navigation menu")
+                        }
+                    }
+                },
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -232,8 +244,10 @@ fun ChatScreen(
                 ),
                 scrollBehavior = appBarScroll,
                 actions = {
-                    IconButton(onClick = onOpenSessions) {
-                        Icon(Icons.Filled.History, contentDescription = "Session history")
+                    if (!showNavigationDrawer) {
+                        IconButton(onClick = onOpenSessions) {
+                            Icon(Icons.Filled.History, contentDescription = "Session history")
+                        }
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -293,6 +307,7 @@ fun ChatScreen(
                 onStop = viewModel::stop,
                 usage = state.usage,
                 permissionMode = settings.permissionMode,
+                reserveSystemNavigationInset = reserveSystemNavigationInset,
             )
         },
     ) { padding ->
@@ -614,6 +629,10 @@ private fun TaskProgressCard(task: TaskProgressUi) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -1027,12 +1046,19 @@ private fun Composer(
     onStop: () -> Unit,
     usage: Usage,
     permissionMode: String,
+    reserveSystemNavigationInset: Boolean,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(
+                    if (reserveSystemNavigationInset) {
+                        Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
+                    },
+                )
                 .imePadding()
                 .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
         ) {

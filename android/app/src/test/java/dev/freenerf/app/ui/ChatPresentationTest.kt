@@ -26,13 +26,28 @@ class ChatPresentationTest {
 
         val withPlan = upsertPlanItem(original, first)
         val updatedPlan = upsertPlanItem(withPlan, updated)
+        val activePlan = taskPlanItems(original, first, runActive = true)
 
         assertEquals(3, updatedPlan.size)
         assertSame(request, updatedPlan[0])
         assertEquals(ChatItem.Plan("plan-task-1", updated), updatedPlan[1])
         assertSame(answer, updatedPlan[2])
+        assertEquals(1, activePlan.count { it is ChatItem.Plan })
         assertEquals(listOf(request, answer), withoutPlanItems(updatedPlan))
-        assertEquals(original, updatePlanIfPresent(original, updated))
+        val replacement = upsertPlanItem(
+            updatedPlan,
+            updated.copy(id = "task-2", title = "Second task", status = "running"),
+        )
+        assertEquals(1, replacement.count { it is ChatItem.Plan })
+        assertEquals(listOf(request, answer), withoutPlanItems(replacement))
+        assertEquals(
+            listOf(request, answer),
+            taskPlanItems(
+                replacement,
+                updated.copy(id = "task-2", status = "running"),
+                runActive = false,
+            ),
+        )
     }
 
     @Test

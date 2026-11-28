@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
@@ -174,6 +175,8 @@ fun SessionsScreen(
     viewModel: SessionsViewModel,
     onOpenSession: (String) -> Unit,
     onNewSession: () -> Unit,
+    showNavigationDrawer: Boolean,
+    onOpenNavigation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -210,6 +213,11 @@ fun SessionsScreen(
                     }
                 },
                 actions = {
+                    if (showNavigationDrawer) {
+                        IconButton(onClick = onOpenNavigation) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Open navigation menu")
+                        }
+                    }
                     IconButton(onClick = { viewModel.toggleSearching(!state.searching) }) {
                         Icon(
                             if (state.searching) {

@@ -100,7 +100,17 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     init {
         viewModelScope.launch {
             container.busy.collect { busy ->
-                _state.update { it.copy(busy = busy) }
+                _state.update { state ->
+                    if (busy) {
+                        state.copy(busy = true)
+                    } else {
+                        state.copy(
+                            busy = false,
+                            task = null,
+                            items = withoutPlanItems(state.items),
+                        )
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -172,12 +182,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val prompt = text.trim()
         if (prompt.isEmpty() || _state.value.busy) return
         clearBuffer()
+        val requestItem = ChatItem.User("user-${UUID.randomUUID()}", prompt)
         _state.update {
             it.copy(
-                items = it.items + ChatItem.User("user-${UUID.randomUUID()}", prompt),
                 error = null,
                 status = "thinking",
                 task = null,
+                busy = true,
+                items = withoutPlanItems(it.items) + requestItem,
             )
         }
         viewModelScope.launch {
@@ -190,6 +202,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 finishStreaming()
                 _state.update {
                     it.copy(
+                        busy = false,
                         error = result.error,
                         status = "failed",
                         task = null,
@@ -203,6 +216,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 finishStreaming()
                 _state.update {
                     it.copy(
+                        busy = false,
                         status = status.ifBlank { "completed" },
                         task = null,
                         items = withoutPlanItems(it.items),
@@ -435,42 +449,19 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 event.optJSONObject("task")?.let { task ->
                     val progress = taskProgress(task)
                     _state.update {
-                        val showPlan = progress.totalSteps > 0 &&
-                            progress.status in ACTIVE_TASK_STATUSES
+                        val runActive = it.busy
                         it.copy(
-                            task = progress,
-                            items = if (showPlan) {
-                                upsertPlanItem(it.items, progress)
-                            } else {
-                                it.items.filterNot { item -> item.id == "plan-${progress.id}" }
+                            task = progress.takeIf {
+                                runActive && progress.status in ACTIVE_TASK_STATUSES
                             },
+                            items = taskPlanItems(it.items, progress, runActive),
                         )
                     }
                 }
             }
 
-            "task_completed" -> _state.update { state ->
-                val current = state.task ?: return@update state
-                val progress = current.copy(
-                    status = event.optString("status", current.status),
-                    summary = event.optString("summary", current.summary),
-                )
-                state.copy(
-                    task = progress,
-                    items = updatePlanIfPresent(state.items, progress),
-                )
-            }
-
-            "task_failed" -> _state.update { state ->
-                val current = state.task ?: return@update state
-                val progress = current.copy(
-                    status = "failed",
-                    summary = event.optString("error"),
-                )
-                state.copy(
-                    task = progress,
-                    items = updatePlanIfPresent(state.items, progress),
-                )
+            "task_completed", "task_failed" -> _state.update { state ->
+                state.copy(task = null, items = withoutPlanItems(state.items))
             }
 
             "agent_status_changed" -> {
@@ -595,7 +586,6 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private companion object {
-        val ACTIVE_TASK_STATUSES = setOf("running", "awaiting_approval")
         const val TOKEN_FLUSH_MS = 70L
     }
 
@@ -606,29 +596,32 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
+private val ACTIVE_TASK_STATUSES = setOf("running", "awaiting_approval")
+
 internal fun upsertPlanItem(items: List<ChatItem>, progress: TaskProgressUi): List<ChatItem> {
     val plan = ChatItem.Plan("plan-${progress.id}", progress)
-    val existing = items.indexOfFirst { it.id == plan.id }
-    if (existing >= 0) return items.toMutableList().also { it[existing] = plan }
-    val insertion = items.indexOfLast { it is ChatItem.User } + 1
-    return items.toMutableList().also { it.add(insertion.coerceIn(0, it.size), plan) }
+    val withoutPlans = withoutPlanItems(items).toMutableList()
+    val insertion = withoutPlans.indexOfLast { it is ChatItem.User } + 1
+    return withoutPlans.also { it.add(insertion.coerceIn(0, it.size), plan) }
 }
 
 internal fun withoutPlanItems(items: List<ChatItem>): List<ChatItem> =
     items.filterNot { it is ChatItem.Plan }
 
-internal fun updatePlanIfPresent(
+internal fun taskPlanItems(
     items: List<ChatItem>,
     progress: TaskProgressUi,
-): List<ChatItem> {
-    val planId = "plan-${progress.id}"
-    val index = items.indexOfFirst { it.id == planId }
-    return if (index < 0) {
-        items
+    runActive: Boolean,
+): List<ChatItem> =
+    if (
+        runActive &&
+        progress.totalSteps > 0 &&
+        progress.status in ACTIVE_TASK_STATUSES
+    ) {
+        upsertPlanItem(items, progress)
     } else {
-        items.toMutableList().also { it[index] = ChatItem.Plan(planId, progress) }
+        withoutPlanItems(items)
     }
-}
 
 internal fun generatedImagePaths(output: String, workspaceRoot: File): List<String> {
     val canonicalRoot = workspaceRoot.canonicalFile

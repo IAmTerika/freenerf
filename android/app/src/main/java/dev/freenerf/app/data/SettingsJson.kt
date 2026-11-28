@@ -91,6 +91,7 @@ object SettingsJson {
             customAccent = current.customAccent,
             dynamicColor = current.dynamicColor,
             amoledBlack = current.amoledBlack,
+            drawerNavigation = current.drawerNavigation,
             themeContrast = current.themeContrast,
             sshEnabled = current.sshEnabled,
             sshHost = current.sshHost,

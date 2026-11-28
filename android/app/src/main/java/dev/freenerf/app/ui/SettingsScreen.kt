@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -137,6 +138,8 @@ private val SETTINGS_CATEGORIES = listOf(
 fun SettingsScreen(
     container: AppContainer,
     onWorkspaceChanged: () -> Unit,
+    showNavigationDrawer: Boolean,
+    onOpenNavigation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val settings by container.settings.collectAsStateWithLifecycle()
@@ -184,6 +187,13 @@ fun SettingsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                },
+                actions = {
+                    if (showNavigationDrawer) {
+                        IconButton(onClick = onOpenNavigation) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Open navigation menu")
+                        }
                     }
                 },
             )
@@ -541,6 +551,12 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                 description = "AMOLED-friendly background. Disables dynamic colour.",
                 checked = settings.amoledBlack,
                 onCheckedChange = { apply(settings.copy(amoledBlack = it), null) },
+            )
+            SwitchRow(
+                title = "Navigation drawer",
+                description = "Replace the bottom bar with a swipe-in menu for sessions and settings.",
+                checked = settings.drawerNavigation,
+                onCheckedChange = { apply(settings.copy(drawerNavigation = it), null) },
             )
             HorizontalDivider()
             Text(

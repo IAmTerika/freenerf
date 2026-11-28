@@ -49,6 +49,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             customAccent = prefs.getString(KEY_CUSTOM_ACCENT, "") ?: "",
             dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
             amoledBlack = prefs.getBoolean(KEY_AMOLED, defaults.amoledBlack),
+            drawerNavigation = prefs.getBoolean(KEY_DRAWER_NAVIGATION, defaults.drawerNavigation),
             themeContrast = prefs.getString(KEY_THEME_CONTRAST, defaults.themeContrast)
                 ?.takeIf { it in AppSettings.CONTRAST_LEVELS } ?: defaults.themeContrast,
             sshEnabled = prefs.getBoolean(KEY_SSH_ENABLED, defaults.sshEnabled),
@@ -82,6 +83,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putString(KEY_CUSTOM_ACCENT, settings.customAccent)
             .putBoolean(KEY_DYNAMIC_COLOR, settings.dynamicColor)
             .putBoolean(KEY_AMOLED, settings.amoledBlack)
+            .putBoolean(KEY_DRAWER_NAVIGATION, settings.drawerNavigation)
             .putString(KEY_THEME_CONTRAST, settings.themeContrast)
             .putBoolean(KEY_SSH_ENABLED, settings.sshEnabled)
             .putString(KEY_SSH_HOST, settings.sshHost)
@@ -140,6 +142,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_CUSTOM_ACCENT = "theme_custom_accent"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_AMOLED = "amoled_black"
+        const val KEY_DRAWER_NAVIGATION = "drawer_navigation"
         const val KEY_THEME_CONTRAST = "theme_contrast"
         const val KEY_SSH_ENABLED = "ssh_enabled"
         const val KEY_SSH_HOST = "ssh_host"
