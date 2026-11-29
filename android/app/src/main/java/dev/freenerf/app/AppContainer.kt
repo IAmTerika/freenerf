@@ -5,8 +5,10 @@ import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
+import dev.freenerf.app.net.FreeLlmKeepAliveService
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
+import dev.freenerf.app.net.SshDirectoryListing
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.workspace.WorkspaceMirror
 import kotlinx.coroutines.CoroutineScope
@@ -93,9 +95,26 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
      * a Theme Studio switch feel like it took seconds.
      */
     fun saveSettings(updated: AppSettings) {
+        val previous = settings.value
         settings.value = updated
         ioScope.launch {
             settingsMutex.withLock { settingsRepository.save(settings.value) }
+        }
+        val keepAliveChanged = previous.keepFreeLlmServerWarm != updated.keepFreeLlmServerWarm
+        val endpointChanged = previous.effectiveBaseUrl("freellmapi") !=
+            updated.effectiveBaseUrl("freellmapi")
+        val keepAliveIntervalChanged =
+            previous.keepAliveIntervalMinutes != updated.keepAliveIntervalMinutes
+        if (
+            keepAliveChanged ||
+            (updated.keepFreeLlmServerWarm && (endpointChanged || keepAliveIntervalChanged))
+        ) {
+            FreeLlmKeepAliveService.setEnabled(
+                appContext,
+                updated.keepFreeLlmServerWarm,
+                updated.effectiveBaseUrl("freellmapi"),
+                updated.keepAliveIntervalMinutes,
+            )
         }
     }
 
@@ -178,7 +197,12 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
         workspace = target
         mirror = WorkspaceMirror(appContext, target)
         mirror.ensure()
-        saveSettings(settings.value.copy(workspacePath = target.absolutePath))
+        saveSettings(
+            settings.value.copy(
+                workspacePath = target.absolutePath,
+                workspaceMode = "android",
+            ),
+        )
         target
     }
 
@@ -205,6 +229,14 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     suspend fun testSsh(): String = withContext(Dispatchers.IO) {
         runCatching { SshClient.test(sshConfig()) }
             .getOrElse { "SSH connection failed: ${it.message}" }
+    }
+
+    suspend fun sshWorkspacePath(): String = withContext(Dispatchers.IO) {
+        SshClient.workspacePath(sshConfig())
+    }
+
+    suspend fun listSshDirectories(path: String): SshDirectoryListing = withContext(Dispatchers.IO) {
+        SshClient.listDirectories(sshConfig(), path)
     }
 
     // ------------------------------------------------------------------
@@ -307,8 +339,11 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
             .put("query", query)
             .put("toolsOnly", false)
             .put("forceRefresh", force)
-        Native.callArrayOrEmpty("models.list", payload).objects()
+        Native.callArray("models.list", payload).objects()
     }
+
+    suspend fun testProviderEndpoint(provider: String): Int =
+        fetchModels(provider, force = true).size
 
     // ------------------------------------------------------------------
     // Agent runs
@@ -325,8 +360,18 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
                     .put("config", SettingsJson.buildConfig(current))
                     .put("permissionMode", current.permissionMode)
                     .put("loadHistory", true)
+                    .put("workspaceMode", current.workspaceMode)
                 if (current.provider == "freellmapi" || current.keyFor("openai").isNotBlank()) {
                     payload.put("imageApiKey", current.keyFor("openai"))
+                }
+                if (current.workspaceMode == "ssh") {
+                    check(current.sshEnabled && current.sshConfigured) {
+                        "Configure and enable SSH in Settings → SSH before choosing the SSH workspace."
+                    }
+                    payload.put(
+                        "remoteWorkspace",
+                        "${current.sshUser}@${current.sshHost}:${current.sshRemoteDir.ifBlank { "~" }}",
+                    )
                 }
                 val data = Native.call("agent.run", payload)
                 AgentRun(

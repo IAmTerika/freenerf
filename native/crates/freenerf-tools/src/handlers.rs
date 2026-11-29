@@ -142,6 +142,10 @@ pub fn git(ctx: &ToolContext, args: &Value) -> Result<String> {
     Ok(ctx.git.run(&string_arg(args, "command"), 90))
 }
 
+pub fn workspace_diff(ctx: &ToolContext, _args: &Value) -> Result<String> {
+    ctx.git.workspace_diff()
+}
+
 // ----------------------------------------------------------------------
 // Remote host (SSH bridge supplied by the host application)
 // ----------------------------------------------------------------------
@@ -168,6 +172,23 @@ pub fn ssh_exec(_ctx: &ToolContext, args: &Value) -> Result<String> {
         .clamp(1, 600);
     remote_call(serde_json::json!({
         "op": "exec",
+        "command": command,
+        "timeout": timeout,
+    }))
+}
+
+pub fn ssh_verify(_ctx: &ToolContext, args: &Value) -> Result<String> {
+    let command = string_arg(args, "command");
+    if command.trim().is_empty() {
+        return Err(Error::Tool("A verification command is required".into()));
+    }
+    let timeout = args
+        .get("timeout")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(120)
+        .clamp(1, 600);
+    remote_call(serde_json::json!({
+        "op": "verify",
         "command": command,
         "timeout": timeout,
     }))

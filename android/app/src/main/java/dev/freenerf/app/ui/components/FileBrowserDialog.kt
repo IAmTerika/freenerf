@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.freenerf.app.storage.StorageAccess
+import dev.freenerf.app.ui.theme.AppSpacing
 import java.io.File
 
 /**
@@ -138,7 +140,11 @@ fun FileBrowserDialog(
             }
         },
         text = {
-            Column(Modifier.fillMaxWidth().height(460.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 280.dp, max = 460.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { directory.parentFile?.let { refresh(it) } },
@@ -156,7 +162,7 @@ fun FileBrowserDialog(
                     )
                 }
 
-                if (!StorageAccess.hasAccess(context)) {
+                if (!granted) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = MaterialTheme.shapes.medium,
@@ -169,7 +175,7 @@ fun FileBrowserDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
                                 TextButton(
                                     onClick = {
                                         val intent = StorageAccess.requestIntent(context)

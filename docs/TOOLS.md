@@ -21,6 +21,7 @@ permissions, enforces timeouts and returns a structured result.
 | `run_shell` | Shell command with timeout and output cap | exec | 630s |
 | `verify` | Run detected/explicit test command | exec | 630s |
 | `git` | Allow-listed git commands | exec | 90s |
+| `workspace_diff` | Bounded diff of Git changes or a local-directory snapshot | read | 30s |
 | `generate_image` | FreeLLMAPI image generation into the workspace | image | 180s |
 | `set_plan` | Publish the current plan | task | 60s |
 | `update_step` | Update a plan step with evidence | task | 60s |
@@ -48,6 +49,13 @@ calls 80. Repeating the same web search query is skipped.
 FULL allows `write`/`exec`; DENIED blocks everything. The hard safety block in
 `agents/permissions.py` rejects destructive shell commands in every mode.
 
+The Python agent and Rust runtime share portable Agent Skills in
+`src/freenerf/skills/`. Each `SKILL.md` uses YAML frontmatter; local trigger
+metadata selects at most two relevant skill bodies for the current request.
+The workspace-diff tool omits symlinked untracked files and limits its result
+to 40,000 characters. For a non-Git workspace it compares a bounded filesystem
+snapshot captured at the start of the current agent run.
+
 ## Results
 
 `ToolResult` has `kind` (`ok`, `error`, `denied`, `invalid`, `timeout`,
@@ -64,7 +72,8 @@ Shell and verification calls with a non-zero exit code or timeout are reported
 as failures; verification without a detected or explicit command also fails.
 After making workspace changes, the agent must successfully run `verify` after
 its most recent change before it can mark the task `completed`. Otherwise it
-must report a `partial` or `failed` outcome.
+must report a `partial` or `failed` outcome. After code changes it should also
+call `workspace_diff` so the final response can describe the actual hunks.
 
 ## Adding a tool
 

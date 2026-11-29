@@ -19,6 +19,7 @@ pub enum AgentEvent {
     AssistantMessageCompleted {
         message_id: String,
         content: String,
+        is_intermediate: bool,
     },
     ToolStarted {
         call_id: String,

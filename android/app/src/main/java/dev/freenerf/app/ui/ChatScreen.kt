@@ -3,11 +3,19 @@ package dev.freenerf.app.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -47,6 +56,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
@@ -60,7 +70,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -76,31 +85,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.PendingPermission
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.ui.components.MarkdownText
+import dev.freenerf.app.ui.theme.AppLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.graphics.BitmapFactory
 
 /**
  * The Chat tab: the live conversation for the current session. The user's
@@ -114,10 +135,14 @@ fun ChatScreen(
     container: AppContainer,
     viewModel: ChatViewModel,
     onOpenSessions: () -> Unit,
+    showNavigationDrawer: Boolean,
+    reserveSystemNavigationInset: Boolean,
+    onOpenNavigation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by container.settings.collectAsStateWithLifecycle()
+    var sshWorkspacePath by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     var input by rememberSaveable { mutableStateOf("") }
     var attachment by remember { mutableStateOf<String?>(null) }
@@ -126,6 +151,27 @@ fun ChatScreen(
     var renameText by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(
+        settings.workspaceMode,
+        settings.sshEnabled,
+        settings.sshConfigured,
+        settings.sshHost,
+        settings.sshPort,
+        settings.sshUser,
+        settings.sshRemoteDir,
+    ) {
+        sshWorkspacePath = null
+        if (settings.workspaceMode == "ssh" && settings.sshEnabled && settings.sshConfigured) {
+            try {
+                sshWorkspacePath = container.sshWorkspacePath()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                sshWorkspacePath = null
+            }
+        }
+    }
 
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -149,17 +195,22 @@ fun ChatScreen(
         val last = info.visibleItemsInfo.lastOrNull()
         val atBottom = last == null || last.index >= info.totalItemsCount - 2
         if (!atBottom) return@LaunchedEffect
-        if (state.busy) {
-            listState.scrollToItem(state.items.lastIndex)
-        } else {
-            listState.animateScrollToItem(state.items.lastIndex)
+        listState.scrollToLatestLine(animated = !state.busy)
+    }
+    fun followLatestLine() {
+        scope.launch {
+            val before = listState.layoutInfo
+            val last = before.visibleItemsInfo.lastOrNull()
+            if (last == null || last.index >= before.totalItemsCount - 2) {
+                listState.scrollToLatestLine(animated = false)
+            }
         }
     }
 
     // Small app bar that takes a tonal fill once the conversation scrolls under
     // it, like the M3 web shell. The title stays one line; the status line under
     // it carries a colour-coded dot so a running agent is visible at a glance.
-    val appBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+    val appBarScroll = TopAppBarDefaults.pinnedScrollBehavior(
         rememberTopAppBarState(),
     )
 
@@ -168,14 +219,21 @@ fun ChatScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
+                navigationIcon = {
+                    if (showNavigationDrawer) {
+                        IconButton(onClick = onOpenNavigation) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Open navigation menu")
+                        }
+                    }
+                },
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = state.title.ifBlank {
                                 if (state.items.isEmpty()) "New session" else "Session"
                             },
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -207,7 +265,17 @@ fun ChatScreen(
                                         append("Ready")
                                     }
                                     append(" · ")
-                                    append(container.workspace.name.ifBlank { "workspace" })
+                                    append(
+                                        if (settings.workspaceMode == "ssh") {
+                                            val path = sshWorkspacePath
+                                                ?: settings.sshRemoteDir.ifBlank { "home" }
+                                            settings.sshHost.takeIf { it.isNotBlank() }?.let {
+                                                "${settings.sshUser}@$it:$path"
+                                            } ?: "SSH: $path"
+                                        } else {
+                                            container.workspace.name.ifBlank { "workspace" }
+                                        },
+                                    )
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -217,14 +285,12 @@ fun ChatScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
                 scrollBehavior = appBarScroll,
                 actions = {
-                    IconButton(onClick = onOpenSessions) {
-                        Icon(Icons.Filled.History, contentDescription = "Session history")
+                    if (!showNavigationDrawer) {
+                        IconButton(onClick = onOpenSessions) {
+                            Icon(Icons.Filled.History, contentDescription = "Session history")
+                        }
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -284,6 +350,7 @@ fun ChatScreen(
                 onStop = viewModel::stop,
                 usage = state.usage,
                 permissionMode = settings.permissionMode,
+                reserveSystemNavigationInset = reserveSystemNavigationInset,
             )
         },
     ) { padding ->
@@ -329,7 +396,7 @@ fun ChatScreen(
 
             if (state.items.isEmpty()) {
                 Column(
-                    Modifier.fillMaxSize().widthIn(max = 880.dp)
+                    Modifier.widthIn(max = AppLayout.expandedContentWidth).fillMaxSize()
                         .align(Alignment.CenterHorizontally),
                 ) {
                     SessionStart(
@@ -344,7 +411,7 @@ fun ChatScreen(
             // long answers stay a comfortable measure instead of full-bleed.
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().widthIn(max = 880.dp)
+                modifier = Modifier.widthIn(max = AppLayout.expandedContentWidth).fillMaxSize()
                     .align(Alignment.CenterHorizontally),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -354,11 +421,6 @@ fun ChatScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                state.task?.let { task ->
-                    item(key = "task-progress") {
-                        TaskProgressCard(task)
-                    }
-                }
                 items(
                     items = state.items,
                     key = { it.id },
@@ -366,7 +428,18 @@ fun ChatScreen(
                 ) { item ->
                     when (item) {
                         is ChatItem.User -> PromptBlock(item.text)
-                        is ChatItem.Assistant -> AssistantMessage(item)
+                        is ChatItem.Plan -> AnimatedVisibility(
+                            visible = !item.exiting,
+                            exit = slideOutVertically(tween(260)) { -it } +
+                                shrinkVertically(
+                                    animationSpec = tween(260),
+                                    shrinkTowards = Alignment.Bottom,
+                                ) +
+                                fadeOut(tween(220)),
+                        ) {
+                            TaskProgressCard(item.progress)
+                        }
+                        is ChatItem.Assistant -> AssistantMessage(item, ::followLatestLine)
                         is ChatItem.Notice -> Text(
                             text = item.text,
                             style = MaterialTheme.typography.bodySmall,
@@ -433,6 +506,23 @@ fun ChatScreen(
     }
 }
 
+private suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToLatestLine(
+    animated: Boolean,
+) {
+    var index = layoutInfo.totalItemsCount - 1
+    if (index < 0) return
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        scrollToItem(index)
+        withFrameNanos { }
+        index = layoutInfo.totalItemsCount - 1
+        if (index < 0) return
+    }
+    val item = layoutInfo.visibleItemsInfo.lastOrNull { it.index == index }
+    val viewport = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+    val offset = item?.let { (it.size - viewport).coerceAtLeast(0) } ?: 0
+    if (animated) animateScrollToItem(index, offset) else scrollToItem(index, offset)
+}
+
 @Composable
 private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
     val suggestions = listOf(
@@ -451,7 +541,7 @@ private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
                 .size(88.dp)
                 .background(
                     MaterialTheme.colorScheme.primaryContainer,
-                    RoundedCornerShape(28.dp),
+                    MaterialTheme.shapes.extraLarge,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -555,7 +645,29 @@ private fun PromptBlock(text: String) {
 }
 
 @Composable
-private fun AssistantMessage(item: ChatItem.Assistant) {
+private fun AssistantMessage(item: ChatItem.Assistant, onRevealProgress: () -> Unit) {
+    var revealedCharacters by rememberSaveable(item.id) {
+        mutableIntStateOf(if (item.animateIn) 0 else item.text.length)
+    }
+    LaunchedEffect(item.id, item.text, item.animateIn) {
+        if (!item.animateIn || item.streaming) {
+            revealedCharacters = item.text.length
+            return@LaunchedEffect
+        }
+        while (revealedCharacters < item.text.length) {
+            val limit = (revealedCharacters + 24).coerceAtMost(item.text.length)
+            val nextWordEnd = item.text.indexOf(' ', revealedCharacters + 1)
+                .takeIf { it in (revealedCharacters + 1)..limit }
+            revealedCharacters = nextWordEnd?.plus(1) ?: limit
+            onRevealProgress()
+            delay(32)
+        }
+    }
+    val shownText = if (item.animateIn && !item.streaming) {
+        item.text.take(revealedCharacters)
+    } else {
+        item.text
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -584,7 +696,15 @@ private fun AssistantMessage(item: ChatItem.Assistant) {
             )
         }
         if (item.text.isNotBlank()) {
-            MarkdownText(item.text, streaming = item.streaming)
+            AnimatedVisibility(
+                visible = shownText.isNotBlank(),
+                enter = fadeIn(tween(360)),
+            ) {
+                MarkdownText(
+                    shownText,
+                    streaming = item.streaming || shownText.length < item.text.length,
+                )
+            }
         }
         if (item.tools.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -599,7 +719,7 @@ private fun AssistantMessage(item: ChatItem.Assistant) {
 
 @Composable
 private fun TaskProgressCard(task: TaskProgressUi) {
-    var expanded by rememberSaveable(task.title) { mutableStateOf(false) }
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
     val color = when (task.status) {
         "failed", "blocked" -> MaterialTheme.colorScheme.error
         "completed" -> MaterialTheme.colorScheme.primary
@@ -609,9 +729,17 @@ private fun TaskProgressCard(task: TaskProgressUi) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(
+            Modifier
+                .animateContentSize()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -624,31 +752,32 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     Icons.Filled.AccountTree,
                     contentDescription = null,
                     tint = color,
+                    modifier = Modifier.size(18.dp),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
                         task.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         buildString {
-                            append(task.status.replace('_', ' ').replaceFirstChar { it.uppercase() })
+                            append(task.status.replace('_', ' '))
                             if (task.totalSteps > 0) {
                                 append(" · ${task.doneSteps}/${task.totalSteps} steps")
                             }
                         },
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (task.status == "running") {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
                 } else {
                     Text(
                         "${task.progress}%",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelSmall,
                         color = color,
                     )
                 }
@@ -658,7 +787,7 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (task.totalSteps > 0) {
+            if (expanded && task.totalSteps > 0) {
                 LinearProgressIndicator(
                     progress = { task.progress / 100f },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -671,6 +800,25 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                     Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
+                    if (task.description.isNotBlank()) {
+                        Text(
+                            "Input",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            task.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (task.steps.isNotEmpty()) {
+                        Text(
+                            "Plan",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     task.steps.forEachIndexed { index, step ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -705,7 +853,38 @@ private fun TaskProgressCard(task: TaskProgressUi) {
                             }
                         }
                     }
+                    if (task.activity.isNotEmpty()) {
+                        Text(
+                            "Activity",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        task.activity.takeLast(12).forEach { activity ->
+                            Text(
+                                activity.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (activity.level == "error") {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                    if (task.toolCalls.isNotEmpty()) {
+                        Text(
+                            "Tools",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        task.toolCalls.forEach { tool -> ToolCardView(tool) }
+                    }
                     if (task.summary.isNotBlank()) {
+                        Text(
+                            "Result",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
                             task.summary,
                             style = MaterialTheme.typography.bodySmall,
@@ -774,7 +953,7 @@ private fun ToolCardView(tool: ToolCard) {
                 Box(
                     Modifier
                         .size(32.dp)
-                        .background(tileColor, RoundedCornerShape(10.dp)),
+                        .background(tileColor, MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (tool.status) {
@@ -831,6 +1010,22 @@ private fun ToolCardView(tool: ToolCard) {
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
+            if (tool.imagePaths.isNotEmpty()) {
+                Column(
+                    Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tool.imagePaths.forEach { path -> GeneratedImagePreview(path) }
+                }
+            }
+            if (
+                tool.name == "workspace_diff" &&
+                tool.status == ToolStatus.Completed &&
+                (tool.output.contains("diff --git ") ||
+                    tool.output.contains("Filesystem snapshot diff"))
+            ) {
+                DiffPreview(tool.output)
+            }
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.padding(top = 8.dp)) {
                     if (tool.args.isNotBlank()) {
@@ -843,7 +1038,7 @@ private fun ToolCardView(tool: ToolCard) {
                                     .fillMaxWidth()
                                     .background(
                                         MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        RoundedCornerShape(12.dp),
+                                        MaterialTheme.shapes.medium,
                                     )
                                     .horizontalScroll(rememberScrollState())
                                     .padding(10.dp),
@@ -861,7 +1056,7 @@ private fun ToolCardView(tool: ToolCard) {
                                     .fillMaxWidth()
                                     .background(
                                         MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        RoundedCornerShape(12.dp),
+                                        MaterialTheme.shapes.medium,
                                     )
                                     .horizontalScroll(rememberScrollState())
                                     .padding(10.dp),
@@ -883,6 +1078,118 @@ private fun ToolCardView(tool: ToolCard) {
 }
 
 @Composable
+private fun GeneratedImagePreview(path: String) {
+    val bitmap = produceState<android.graphics.Bitmap?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path) }
+    }.value
+    if (bitmap != null) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        "Generated image",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Generated image",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .clip(MaterialTheme.shapes.medium),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffPreview(diff: String) {
+    val added = diff.lineSequence().count { it.startsWith("+") && !it.startsWith("+++") }
+    val removed = diff.lineSequence().count { it.startsWith("-") && !it.startsWith("---") }
+    val colors = MaterialTheme.colorScheme
+    val annotatedDiff = remember(diff, colors.primary, colors.error, colors.secondary) {
+        buildAnnotatedString {
+            diff.lineSequence().forEach { line ->
+                val color = when {
+                    line.startsWith("+++") || line.startsWith("---") -> colors.secondary
+                    line.startsWith("+") -> colors.primary
+                    line.startsWith("-") -> colors.error
+                    line.startsWith("@@") -> colors.tertiary
+                    else -> colors.onSurfaceVariant
+                }
+                withStyle(SpanStyle(color = color)) { append(line) }
+                append('\n')
+            }
+        }
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+                Text(
+                    "Workspace changes",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "+$added  -$removed",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = annotatedDiff,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
@@ -894,12 +1201,19 @@ private fun Composer(
     onStop: () -> Unit,
     usage: Usage,
     permissionMode: String,
+    reserveSystemNavigationInset: Boolean,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(
+                    if (reserveSystemNavigationInset) {
+                        Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
+                    },
+                )
                 .imePadding()
                 .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
         ) {
@@ -990,7 +1304,7 @@ private fun Composer(
                             .onFocusChanged { composerFocused = it.isFocused },
                         placeholder = { Text("Describe a task…") },
                         maxLines = 6,
-                        shape = RoundedCornerShape(22.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
@@ -1039,7 +1353,7 @@ fun ApprovalDialog(pending: PendingPermission, onAnswer: (Boolean) -> Unit) {
                 if (pending.detail.isNotBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         SelectionContainer {
                             Text(

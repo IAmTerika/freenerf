@@ -292,6 +292,24 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "workspace_diff",
+            "description": (
+                "Show a bounded unified diff of workspace changes, including "
+                "tracked, untracked, and local-directory edits made during this task. "
+                "Uses a filesystem snapshot outside Git. Call after "
+                "successful code changes so the final answer can summarize "
+                "the actual diff."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "generate_image",
             "description": (
                 "Generate an image from a natural-language prompt. Use this "
@@ -498,6 +516,7 @@ POLICIES = {
     "run_shell": "exec",
     "verify": "exec",
     "git": "exec",
+    "workspace_diff": "read",
     "generate_image": "image",
     "image_create": "image",
     "task_start": "exec",
@@ -518,6 +537,7 @@ TIMEOUTS = {
     "run_shell": 630,
     "verify": 630,
     "git": 90,
+    "workspace_diff": 30,
     "generate_image": 180,
     "image_create": 180,
     "task_start": 30,
@@ -641,6 +661,15 @@ def h_git(agent, args):
             raise ToolError("No workspace is configured")
         agent.git_tool = Git(agent.fs.root)
     return agent.git_tool.run(args["command"])
+
+
+def h_workspace_diff(agent, args):
+    del args
+    if agent.fs is None:
+        raise ToolError("No workspace is configured")
+    if agent.git_tool is None:
+        agent.git_tool = Git(agent.fs.root)
+    return agent.git_tool.workspace_diff()
 
 
 def h_generate_image(agent, args):
@@ -787,6 +816,7 @@ HANDLERS = {
     "run_shell": h_run_shell,
     "verify": h_verify,
     "git": h_git,
+    "workspace_diff": h_workspace_diff,
     "generate_image": h_generate_image,
     "image_create": h_generate_image,
     "task_start": h_task_start,

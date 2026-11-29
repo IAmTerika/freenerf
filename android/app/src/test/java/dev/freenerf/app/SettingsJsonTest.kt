@@ -72,4 +72,38 @@ class SettingsJsonTest {
         val (_, keys) = SettingsJson.parseConfig(public, AppSettings())
         assertTrue(keys.isEmpty())
     }
+
+    @Test
+    fun keepsKeepAlivePreferenceWhenImportingProviderSettings() {
+        val current = AppSettings(
+            keepFreeLlmServerWarm = true,
+            keepAliveIntervalMinutes = 23,
+        )
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertTrue(settings.keepFreeLlmServerWarm)
+        assertEquals(23, settings.keepAliveIntervalMinutes)
+    }
+
+    @Test
+    fun keepsNavigationPreferenceWhenImportingProviderSettings() {
+        val current = AppSettings(drawerNavigation = true)
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertTrue(settings.drawerNavigation)
+    }
+
+    @Test
+    fun keepsWorkspaceModeWhenImportingProviderSettings() {
+        val current = AppSettings(workspaceMode = "ssh")
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertEquals("ssh", settings.workspaceMode)
+    }
 }

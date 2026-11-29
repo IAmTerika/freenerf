@@ -27,6 +27,11 @@ data class SshConfig(
         get() = if (host.isBlank()) "not configured" else "$user@$host:$port"
 }
 
+data class SshDirectoryListing(
+    val path: String,
+    val directories: List<String>,
+)
+
 /**
  * Small SSH client used by the Remote settings tab and by the agent's
  * `ssh_exec` / `ssh_read_file` / `ssh_write_file` / `ssh_list_files` tools.
@@ -43,11 +48,30 @@ object SshClient {
         "Connected to ${config.label}\n$out"
     }
 
+    fun workspacePath(config: SshConfig): String = withSftp(config) { sftp ->
+        resolveDirectory(sftp, config.remoteDir)
+    }
+
+    fun listDirectories(config: SshConfig, path: String): SshDirectoryListing =
+        withSftp(config) { sftp ->
+            val directory = resolveDirectory(sftp, path.ifBlank { config.remoteDir })
+            val entries = sftp.ls(directory)
+            val directories = buildList {
+                for (entry in entries) {
+                    val item = entry as ChannelSftp.LsEntry
+                    if (item.filename != "." && item.filename != ".." && item.attrs.isDir) {
+                        add(item.filename)
+                    }
+                }
+            }.sortedBy { it.lowercase() }
+            SshDirectoryListing(directory, directories)
+        }
+
     fun execute(config: SshConfig, request: JSONObject): JSONObject = try {
         val op = request.optString("op")
         val path = request.optString("path")
         val output = when (op) {
-            "exec" -> {
+            "exec", "verify" -> {
                 val command = request.optString("command")
                 require(command.isNotBlank()) { "A command is required" }
                 val timeout = request.optLong("timeout", 120).coerceIn(1, 600) * 1000
@@ -68,6 +92,15 @@ object SshClient {
                 run(config) { session -> list(session, target.ifBlank { "." }) }
             }
             else -> error("Unknown SSH operation: $op")
+        }
+        if (op == "verify") {
+            val exitCode = output.lineSequence()
+                .firstOrNull { it.startsWith("Exit code: ") }
+                ?.substringAfter("Exit code: ")
+                ?.toIntOrNull()
+            require(exitCode == 0) {
+                "Remote verification failed (exit code ${exitCode ?: "unknown"}):\n$output"
+            }
         }
         JSONObject().put("ok", true).put("output", output.take(MAX_OUTPUT))
     } catch (error: Throwable) {
@@ -113,6 +146,23 @@ object SshClient {
         } finally {
             runCatching { session?.disconnect() }
         }
+    }
+
+    private fun <T> withSftp(config: SshConfig, block: (ChannelSftp) -> T): T =
+        run(config) { session ->
+            val sftp = session.openChannel("sftp") as ChannelSftp
+            sftp.connect(CONNECT_TIMEOUT_MS)
+            try {
+                block(sftp)
+            } finally {
+                sftp.disconnect()
+            }
+        }
+
+    private fun resolveDirectory(sftp: ChannelSftp, requestedPath: String): String {
+        val path = resolveSftpPath(sftp.home, sftp.pwd(), requestedPath)
+        sftp.cd(path)
+        return sftp.pwd()
     }
 
     private fun runCommand(session: Session, command: String, timeoutMs: Long): String {
@@ -187,5 +237,16 @@ object SshClient {
         } finally {
             sftp.disconnect()
         }
+    }
+}
+
+internal fun resolveSftpPath(home: String, current: String, requestedPath: String): String {
+    val requested = requestedPath.trim()
+    return when {
+        requested.isBlank() || requested == "." -> current
+        requested == "~" -> home
+        requested.startsWith("~/") -> home.trimEnd('/') + requested.removePrefix("~")
+        requested.startsWith("/") -> requested
+        else -> current.trimEnd('/') + "/" + requested
     }
 }

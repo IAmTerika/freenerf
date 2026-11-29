@@ -146,6 +146,7 @@ fn agent(
         session_store: None,
         task_store: None,
         image_api_key: None,
+        remote_workspace: None,
     };
 
     (dir, Agent::with_provider(options, provider).unwrap())
@@ -339,6 +340,7 @@ fn write_permission_is_enforced_and_reported() {
         session_store: None,
         task_store: None,
         image_api_key: None,
+        remote_workspace: None,
     };
     let mut agent = Agent::with_provider(options, Box::new(provider)).unwrap();
 
@@ -440,6 +442,7 @@ fn streaming_tokens_are_emitted_once() {
         session_store: None,
         task_store: None,
         image_api_key: None,
+        remote_workspace: None,
     };
     let mut agent = Agent::with_provider(
         options,
@@ -487,6 +490,7 @@ fn persists_user_and_assistant_messages_to_sessions() {
         session_store: Some(store.clone()),
         task_store: None,
         image_api_key: None,
+        remote_workspace: None,
     };
     let mut agent = Agent::with_provider(
         options,

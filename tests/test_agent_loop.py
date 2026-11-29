@@ -113,6 +113,21 @@ def test_finish_sets_status_and_returns_summary(tmp_path):
     assert task["logs"]
 
 
+def test_agent_activates_code_skill_and_registers_workspace_diff(tmp_path):
+    agent, provider, _, _ = make_agent(tmp_path, [
+        call("finish", {
+            "status": "completed",
+            "summary": "No workspace changes were needed",
+        }),
+    ])
+
+    agent.chat("Fix the reported bug")
+
+    system_prompt = provider.calls[0]["messages"][0]["content"]
+    assert "## code-changes:" in system_prompt
+    assert "workspace_diff" in {tool["function"]["name"] for tool in provider.calls[0]["tools"]}
+
+
 def test_finish_partial_is_honoured(tmp_path):
     agent, _, _, store = make_agent(tmp_path, [
         call("finish", {

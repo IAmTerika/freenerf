@@ -479,6 +479,12 @@ fn dispatch(method: &str, payload_text: &str) -> String {
                     .get("imageApiKey")
                     .and_then(|v| v.as_str())
                     .map(str::to_string),
+                remote_workspace: (field(&payload, "workspaceMode") == "ssh").then(|| {
+                    field(&payload, "remoteWorkspace")
+                        .to_string()
+                        .trim()
+                        .to_string()
+                }),
             };
 
             let mut agent = match Agent::new(options) {
@@ -597,7 +603,7 @@ mod tests {
     fn dispatcher_reports_app_info() {
         let response: Value = serde_json::from_str(&dispatch("app.info", "{}")).unwrap();
         assert_eq!(response["ok"], true);
-        assert_eq!(response["data"]["tool_count"], 22);
+        assert_eq!(response["data"]["tool_count"], 23);
         assert_eq!(response["data"]["providers"].as_array().unwrap().len(), 4);
     }
 

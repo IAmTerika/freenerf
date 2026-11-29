@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -318,8 +317,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, streaming: Boolean
                     Modifier
                         .fillMaxWidth()
                         .background(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(10.dp),
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.shapes.medium,
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
@@ -397,7 +396,7 @@ private fun MarkdownTable(table: MarkdownBlock.Table) {
     val border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     androidx.compose.material3.Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -481,7 +480,7 @@ private fun CodeBlock(language: String, code: String) {
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.surfaceContainerHighest,
-                RoundedCornerShape(12.dp),
+                MaterialTheme.shapes.medium,
             ),
     ) {
         Row(

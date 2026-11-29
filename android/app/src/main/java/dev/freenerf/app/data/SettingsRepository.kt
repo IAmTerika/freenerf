@@ -32,12 +32,26 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             maxTokens = prefs.getInt(KEY_MAX_TOKENS, defaults.maxTokens),
             maxSteps = prefs.getInt(KEY_MAX_STEPS, defaults.maxSteps),
             streaming = prefs.getBoolean(KEY_STREAMING, defaults.streaming),
+            keepFreeLlmServerWarm = prefs.getBoolean(
+                KEY_KEEP_FREELLM_SERVER_WARM,
+                defaults.keepFreeLlmServerWarm,
+            ),
+            keepAliveIntervalMinutes = prefs.getInt(
+                KEY_KEEP_ALIVE_INTERVAL_MINUTES,
+                defaults.keepAliveIntervalMinutes,
+            ).coerceIn(1, 60),
+            autoCheckForUpdates = prefs.getBoolean(
+                KEY_AUTO_CHECK_UPDATES,
+                defaults.autoCheckForUpdates,
+            ),
             permissionMode = prefs.getString(KEY_PERMISSION, defaults.permissionMode)
                 ?.takeIf { it in AppSettings.PERMISSION_MODES } ?: defaults.permissionMode,
             customPrompt = prefs.getString(KEY_PROMPT, defaults.customPrompt) ?: "",
             imageModel = prefs.getString(KEY_IMAGE_MODEL, defaults.imageModel)
                 ?: defaults.imageModel,
             workspacePath = prefs.getString(KEY_WORKSPACE, "") ?: "",
+            workspaceMode = prefs.getString(KEY_WORKSPACE_MODE, defaults.workspaceMode)
+                ?.takeIf { it in setOf("android", "ssh") } ?: defaults.workspaceMode,
             themeMode = prefs.getString(KEY_THEME_MODE, defaults.themeMode)
                 ?.takeIf { it in AppSettings.THEME_MODES } ?: defaults.themeMode,
             themeAccent = prefs.getString(KEY_THEME_ACCENT, defaults.themeAccent)
@@ -45,6 +59,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             customAccent = prefs.getString(KEY_CUSTOM_ACCENT, "") ?: "",
             dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
             amoledBlack = prefs.getBoolean(KEY_AMOLED, defaults.amoledBlack),
+            drawerNavigation = prefs.getBoolean(KEY_DRAWER_NAVIGATION, defaults.drawerNavigation),
             themeContrast = prefs.getString(KEY_THEME_CONTRAST, defaults.themeContrast)
                 ?.takeIf { it in AppSettings.CONTRAST_LEVELS } ?: defaults.themeContrast,
             sshEnabled = prefs.getBoolean(KEY_SSH_ENABLED, defaults.sshEnabled),
@@ -68,15 +83,23 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
             .putInt(KEY_MAX_TOKENS, settings.maxTokens)
             .putInt(KEY_MAX_STEPS, settings.maxSteps)
             .putBoolean(KEY_STREAMING, settings.streaming)
+            .putBoolean(KEY_KEEP_FREELLM_SERVER_WARM, settings.keepFreeLlmServerWarm)
+            .putInt(
+                KEY_KEEP_ALIVE_INTERVAL_MINUTES,
+                settings.keepAliveIntervalMinutes.coerceIn(1, 60),
+            )
+            .putBoolean(KEY_AUTO_CHECK_UPDATES, settings.autoCheckForUpdates)
             .putString(KEY_PERMISSION, settings.permissionMode)
             .putString(KEY_PROMPT, settings.customPrompt)
             .putString(KEY_IMAGE_MODEL, settings.imageModel)
             .putString(KEY_WORKSPACE, settings.workspacePath)
+            .putString(KEY_WORKSPACE_MODE, settings.workspaceMode)
             .putString(KEY_THEME_MODE, settings.themeMode)
             .putString(KEY_THEME_ACCENT, settings.themeAccent)
             .putString(KEY_CUSTOM_ACCENT, settings.customAccent)
             .putBoolean(KEY_DYNAMIC_COLOR, settings.dynamicColor)
             .putBoolean(KEY_AMOLED, settings.amoledBlack)
+            .putBoolean(KEY_DRAWER_NAVIGATION, settings.drawerNavigation)
             .putString(KEY_THEME_CONTRAST, settings.themeContrast)
             .putBoolean(KEY_SSH_ENABLED, settings.sshEnabled)
             .putString(KEY_SSH_HOST, settings.sshHost)
@@ -125,15 +148,20 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_MAX_TOKENS = "max_tokens"
         const val KEY_MAX_STEPS = "max_steps"
         const val KEY_STREAMING = "streaming"
+        const val KEY_KEEP_FREELLM_SERVER_WARM = "keep_freellm_server_warm"
+        const val KEY_KEEP_ALIVE_INTERVAL_MINUTES = "keep_alive_interval_minutes"
+        const val KEY_AUTO_CHECK_UPDATES = "auto_check_for_updates"
         const val KEY_PERMISSION = "permission_mode"
         const val KEY_PROMPT = "custom_prompt"
         const val KEY_IMAGE_MODEL = "image_model"
         const val KEY_WORKSPACE = "workspace_path"
+        const val KEY_WORKSPACE_MODE = "workspace_mode"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_THEME_ACCENT = "theme_accent"
         const val KEY_CUSTOM_ACCENT = "theme_custom_accent"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_AMOLED = "amoled_black"
+        const val KEY_DRAWER_NAVIGATION = "drawer_navigation"
         const val KEY_THEME_CONTRAST = "theme_contrast"
         const val KEY_SSH_ENABLED = "ssh_enabled"
         const val KEY_SSH_HOST = "ssh_host"

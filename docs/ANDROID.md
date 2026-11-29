@@ -30,7 +30,7 @@ a JSON payload and returns `{"ok":true,"data":...}` or
 
 | Method | Purpose |
 | --- | --- |
-| `app.info` | Version, providers, tool names (26 with SSH), permission modes |
+| `app.info` | Version, providers, tool names (27 with SSH), permission modes |
 | `config.public`, `config.default` | Validated config with keys masked |
 | `config.migrate` | Parse a Python `config.json` (keys returned for Keystore import) |
 | `models.list` | Provider model catalog |
@@ -52,16 +52,32 @@ loop, providers and shell execution.
 - **Providers**: OpenRouter, Google Gemini, FreeLLMAPI and any OpenAI-compatible
   endpoint, with the same defaults, URLs, retries, timeouts and Gemini
   no-streaming behaviour.
-- **Tools**: all 22 tools, same permission policies, approval flow, output
+- **Tools**: all 23 tools, same permission policies, approval flow, output
   limits, timeouts and cancellation. Search is implemented in-process because
   Android has no `rg`.
 - **Sessions and tasks**: SQLite schema and legacy migrations are shared with the
   Rust implementation; session messages and tool activity are persisted.
-- **UI**: streaming chat with Markdown and copyable code blocks, tool cards with
-  expandable args/output, usage counters, cancel button, session browser with
-  search/rename/close/delete, task list with plan progress, settings for
-  providers, keys, models, temperature, limits, streaming, permission mode and
-  system prompt, plus a blocking approval dialog.
+- **UI**: streaming chat with Markdown, copyable code blocks, generated-image
+  previews for workspace-contained image outputs, task plans inserted and
+  updated beside their originating request, inline workspace diffs, tool cards
+  with expandable args/output, usage counters, cancel button, session browser with
+  search/rename/close/delete, active task plans, animated settings
+  categories for providers, models, appearance, temperature, permissions and
+  workspace, plus an optional swipe-in navigation drawer with recent sessions.
+  Provider API keys are managed alongside provider configuration instead of
+  in a separate settings tab.
+- **FreeLLMAPI keep-alive**: optional foreground service that requests the
+  configured `/models` endpoint every 10 minutes and shows an ongoing
+  notification. Android power-saving modes can defer requests and Android may
+  limit long-running background services; opening the app resumes the service.
+- **App updates**: Settings → General can opt in to checking the latest stable
+  GitHub release on app launch or check manually. Update APKs are SHA-256,
+  package/version and signing-certificate verified before the Android installer
+  is opened. Android may ask the user to allow installs from FreeNerf; a
+  downloaded update remains available and is offered again until installed.
+- **About**: displays the app icon, author credits, version and latest release
+  notes. Public repository ownership and contributor credits are fetched from
+  GitHub when the screen opens; links remain available if the request fails.
 
 ## Security
 
@@ -124,7 +140,10 @@ cd android && ./gradlew connectedDebugAndroidTest   # needs a device/emulator
   the workspace and returns to the chat. Shared storage needs All files access
   on Android 11+; the app-private folder is always available.
 - **SSH**: Settings → SSH stores host, port, user, remote directory and either a
-  password or a private key in the Keystore. The Rust runtime registers a
+  password or a private key in the Keystore. Use **Browse** to navigate remote
+  directories over SFTP and save the selected folder as the workspace. The chat
+  header displays the configured remote path, resolving it to an absolute path
+  when the SSH connection is available. The Rust runtime registers a
   remote executor at bridge setup, which adds `ssh_exec`, `ssh_read_file`,
   `ssh_write_file` and `ssh_list_files` to the agent's tool set. Calls are
   answered synchronously over JNI and still pass through the permission policy.

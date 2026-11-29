@@ -26,12 +26,16 @@ data class AppSettings(
     val maxTokens: Int = 4096,
     val maxSteps: Int = 25,
     val streaming: Boolean = true,
+    val keepFreeLlmServerWarm: Boolean = false,
+    val keepAliveIntervalMinutes: Int = 10,
+    val autoCheckForUpdates: Boolean = false,
     val permissionMode: String = "normal",
     val customPrompt: String = "",
     val imageModel: String = "gpt-image-1",
 
-    /** Absolute path of the workspace the agent may edit. Empty = app private. */
+    /** Android-device workspace path. Empty = app-private storage. */
     val workspacePath: String = "",
+    val workspaceMode: String = "android",
 
     /** Theme Studio: system/light/dark, a brand accent and a pure-black surface. */
     val themeMode: String = "system",
@@ -44,6 +48,7 @@ data class AppSettings(
     val customAccent: String = "",
     val dynamicColor: Boolean = true,
     val amoledBlack: Boolean = false,
+    val drawerNavigation: Boolean = false,
 
     /** Tone mapping shape: "standard", "medium" or "high" contrast. */
     val themeContrast: String = "standard",
