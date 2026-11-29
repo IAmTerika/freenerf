@@ -167,11 +167,34 @@ class ChatPresentationTest {
             "assistant-final",
             "The issue is fixed and verified.",
             streaming = false,
+            animateIn = true,
         )
         assertEquals(
             listOf(request, finalAnswer),
             withFinalReply,
         )
+    }
+
+    @Test
+    fun keepsPlanUntilItCanAnimateOut() {
+        val plan = ChatItem.Plan(
+            "plan-task-1",
+            TaskProgressUi(
+                id = "task-1",
+                title = "Fix issue",
+                status = "running",
+                summary = "",
+                progress = 50,
+                doneSteps = 1,
+                totalSteps = 2,
+                steps = emptyList(),
+            ),
+        )
+        val request = ChatItem.User("user-1", "Fix issue")
+        val exiting = markPlanItemsExiting(listOf(request, plan), setOf(plan.id))
+
+        assertEquals(2, exiting.size)
+        assertTrue((exiting.last() as ChatItem.Plan).exiting)
     }
 
     @Test

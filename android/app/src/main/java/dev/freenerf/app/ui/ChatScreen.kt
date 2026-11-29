@@ -4,7 +4,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -80,11 +85,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +110,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.PendingPermission
@@ -164,10 +172,15 @@ fun ChatScreen(
         val last = info.visibleItemsInfo.lastOrNull()
         val atBottom = last == null || last.index >= info.totalItemsCount - 2
         if (!atBottom) return@LaunchedEffect
-        if (state.busy) {
-            listState.scrollToItem(state.items.lastIndex)
-        } else {
-            listState.animateScrollToItem(state.items.lastIndex)
+        listState.scrollToLatestLine(animated = !state.busy)
+    }
+    fun followLatestLine() {
+        scope.launch {
+            val before = listState.layoutInfo
+            val last = before.visibleItemsInfo.lastOrNull()
+            if (last == null || last.index >= before.totalItemsCount - 2) {
+                listState.scrollToLatestLine(animated = false)
+            }
         }
     }
 
@@ -382,8 +395,18 @@ fun ChatScreen(
                 ) { item ->
                     when (item) {
                         is ChatItem.User -> PromptBlock(item.text)
-                        is ChatItem.Plan -> TaskProgressCard(item.progress)
-                        is ChatItem.Assistant -> AssistantMessage(item)
+                        is ChatItem.Plan -> AnimatedVisibility(
+                            visible = !item.exiting,
+                            exit = slideOutVertically(tween(260)) { -it } +
+                                shrinkVertically(
+                                    animationSpec = tween(260),
+                                    shrinkTowards = Alignment.Bottom,
+                                ) +
+                                fadeOut(tween(220)),
+                        ) {
+                            TaskProgressCard(item.progress)
+                        }
+                        is ChatItem.Assistant -> AssistantMessage(item, ::followLatestLine)
                         is ChatItem.Notice -> Text(
                             text = item.text,
                             style = MaterialTheme.typography.bodySmall,
@@ -448,6 +471,23 @@ fun ChatScreen(
             },
         )
     }
+}
+
+private suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToLatestLine(
+    animated: Boolean,
+) {
+    var index = layoutInfo.totalItemsCount - 1
+    if (index < 0) return
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        scrollToItem(index)
+        withFrameNanos { }
+        index = layoutInfo.totalItemsCount - 1
+        if (index < 0) return
+    }
+    val item = layoutInfo.visibleItemsInfo.lastOrNull { it.index == index }
+    val viewport = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+    val offset = item?.let { (it.size - viewport).coerceAtLeast(0) } ?: 0
+    if (animated) animateScrollToItem(index, offset) else scrollToItem(index, offset)
 }
 
 @Composable
@@ -572,7 +612,29 @@ private fun PromptBlock(text: String) {
 }
 
 @Composable
-private fun AssistantMessage(item: ChatItem.Assistant) {
+private fun AssistantMessage(item: ChatItem.Assistant, onRevealProgress: () -> Unit) {
+    var revealedCharacters by remember(item.id) {
+        mutableIntStateOf(if (item.animateIn) 0 else item.text.length)
+    }
+    LaunchedEffect(item.id, item.text, item.animateIn) {
+        if (!item.animateIn || item.streaming) {
+            revealedCharacters = item.text.length
+            return@LaunchedEffect
+        }
+        while (revealedCharacters < item.text.length) {
+            val limit = (revealedCharacters + 24).coerceAtMost(item.text.length)
+            val nextWordEnd = item.text.indexOf(' ', revealedCharacters + 1)
+                .takeIf { it in (revealedCharacters + 1)..limit }
+            revealedCharacters = nextWordEnd?.plus(1) ?: limit
+            onRevealProgress()
+            delay(32)
+        }
+    }
+    val shownText = if (item.animateIn && !item.streaming) {
+        item.text.take(revealedCharacters)
+    } else {
+        item.text
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -601,7 +663,15 @@ private fun AssistantMessage(item: ChatItem.Assistant) {
             )
         }
         if (item.text.isNotBlank()) {
-            MarkdownText(item.text, streaming = item.streaming)
+            AnimatedVisibility(
+                visible = shownText.isNotBlank(),
+                enter = fadeIn(tween(360)),
+            ) {
+                MarkdownText(
+                    shownText,
+                    streaming = item.streaming || shownText.length < item.text.length,
+                )
+            }
         }
         if (item.tools.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

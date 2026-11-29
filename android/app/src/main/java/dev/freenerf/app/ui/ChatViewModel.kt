@@ -37,7 +37,11 @@ sealed interface ChatItem {
 
     data class User(override val id: String, val text: String) : ChatItem
 
-    data class Plan(override val id: String, val progress: TaskProgressUi) : ChatItem
+    data class Plan(
+        override val id: String,
+        val progress: TaskProgressUi,
+        val exiting: Boolean = false,
+    ) : ChatItem
 
     data class Assistant(
         override val id: String,
@@ -46,6 +50,7 @@ sealed interface ChatItem {
         val tools: List<ToolCard> = emptyList(),
         val notice: String? = null,
         val isError: Boolean = false,
+        val animateIn: Boolean = false,
     ) : ChatItem
 
     data class Notice(override val id: String, val text: String, val isError: Boolean = false) : ChatItem
@@ -110,13 +115,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     if (busy) {
                         state.copy(busy = true)
                     } else {
-                        state.copy(
-                            busy = false,
-                            task = null,
-                            items = withoutPlanItems(state.items),
-                        )
+                        state.copy(busy = false, task = null)
                     }
                 }
+                if (!busy) animatePlanRemoval()
             }
         }
         viewModelScope.launch {
@@ -212,9 +214,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         error = result.error,
                         status = "failed",
                         task = null,
-                        items = withoutPlanItems(it.items),
                     )
                 }
+                animatePlanRemoval()
             } else {
                 val status = result.outcome?.optString("status").orEmpty()
                 // The run is over: drop any half-streamed placeholder so only
@@ -225,9 +227,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         busy = false,
                         status = status.ifBlank { "completed" },
                         task = null,
-                        items = withoutPlanItems(it.items),
                     )
                 }
+                animatePlanRemoval()
                 if (status == "awaiting_approval") {
                     appendNotice(
                         "A tool needed approval that was not granted. Change the permission mode " +
@@ -462,8 +464,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
 
-            "task_completed", "task_failed" -> _state.update { state ->
-                state.copy(task = null, items = withoutPlanItems(state.items))
+            "task_completed", "task_failed" -> {
+                _state.update { state -> state.copy(task = null) }
+                animatePlanRemoval()
             }
 
             "agent_status_changed" -> {
@@ -474,9 +477,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         it.copy(
                             status = "",
                             task = null,
-                            items = withoutPlanItems(it.items),
                         )
                     }
+                    animatePlanRemoval()
                 } else {
                     _state.update { it.copy(status = event.optString("status")) }
                 }
@@ -527,6 +530,24 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private fun animatePlanRemoval() {
+        val planIds = _state.value.items
+            .filterIsInstance<ChatItem.Plan>()
+            .filterNot { it.exiting }
+            .mapTo(mutableSetOf()) { it.id }
+        if (planIds.isEmpty()) return
+
+        _state.update { state ->
+            state.copy(items = markPlanItemsExiting(state.items, planIds))
+        }
+        viewModelScope.launch {
+            delay(PLAN_EXIT_MS)
+            _state.update { state ->
+                state.copy(items = state.items.filterNot { it.id in planIds })
+            }
+        }
+    }
+
     private fun taskProgress(task: JSONObject): TaskProgressUi {
         val stepsJson = task.optJSONArray("steps")
         val steps = buildList {
@@ -574,6 +595,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private companion object {
         const val TOKEN_FLUSH_MS = 70L
+        const val PLAN_EXIT_MS = 280L
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
@@ -595,6 +617,11 @@ internal fun upsertPlanItem(items: List<ChatItem>, progress: TaskProgressUi): Li
 internal fun withoutPlanItems(items: List<ChatItem>): List<ChatItem> =
     items.filterNot { it is ChatItem.Plan }
 
+internal fun markPlanItemsExiting(items: List<ChatItem>, ids: Set<String>): List<ChatItem> =
+    items.map { item ->
+        if (item is ChatItem.Plan && item.id in ids) item.copy(exiting = true) else item
+    }
+
 internal fun completeAssistantTurn(
     items: List<ChatItem>,
     messageId: String,
@@ -609,7 +636,7 @@ internal fun completeAssistantTurn(
     val updated = items.map { item ->
         if (item is ChatItem.Assistant && item.id == messageId) {
             found = true
-            item.copy(text = content, streaming = false)
+            item.copy(text = content, streaming = false, animateIn = item.text.isBlank())
         } else {
             item
         }
@@ -623,7 +650,12 @@ internal fun completeAssistantTurn(
     }
     return when {
         content.isNotBlank() && found -> cleaned
-        content.isNotBlank() -> cleaned + ChatItem.Assistant(messageId, content, streaming = false)
+        content.isNotBlank() -> cleaned + ChatItem.Assistant(
+            messageId,
+            content,
+            streaming = false,
+            animateIn = true,
+        )
         else -> cleaned
     }
 }
