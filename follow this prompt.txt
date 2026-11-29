@@ -1,0 +1,913 @@
+TASK: COMPLETE ANDROID UI REDESIGN — MATERIAL DESIGN 3 / MATERIAL YOU / M3 EXPRESSIVE
+
+You are acting as a Senior Android UI/UX Designer and Senior Android Developer.
+
+Your task is to perform a COMPLETE, repository-wide UI redesign of this Android application using Google's Material Design 3 (Material You), with carefully selected Material 3 Expressive patterns where supported by the project's current dependencies.
+
+This is an implementation task, NOT a design proposal.
+
+You must inspect the existing project, understand its architecture and functionality, redesign every relevant screen, implement the new UI directly in the source code, and verify the result through builds and available tests.
+
+Do not stop after analyzing the project or generating a plan. Continue through implementation and verification.
+
+---
+
+1. PRIMARY OBJECTIVE
+
+Transform the application's current UI into a polished, modern, cohesive Android application that feels like a professionally designed native Android product.
+
+The redesigned application must have:
+
+- A consistent Material Design 3 visual language.
+- A coherent light and dark theme.
+- Material You dynamic color support where appropriate.
+- Carefully designed typography and visual hierarchy.
+- Modern component shapes and tonal surfaces.
+- Clean, balanced spacing and alignment.
+- Intuitive navigation and interaction patterns.
+- Smooth, meaningful transitions and animations.
+- Responsive layouts for different screen sizes.
+- Proper Android edge-to-edge behavior.
+- Accessibility and touch-friendly interaction.
+- Consistent visual design across EVERY screen.
+
+The result should feel intentionally designed, not like a collection of unrelated screens using default Material components.
+
+Do not merely replace colors, increase corner radii, or apply a default MaterialTheme.
+
+You must reconsider the actual visual hierarchy, component composition, content grouping, navigation, and interaction experience of each screen.
+
+2. FIRST: UNDERSTAND THE EXISTING PROJECT
+
+Before making changes, inspect the entire relevant Android project.
+
+Identify:
+
+1. Application package name and application identity.
+2. Programming language and UI framework.
+3. Existing Activity and Application classes.
+4. Whether the app uses Jetpack Compose, XML Views, or a hybrid architecture.
+5. Current Material Components and Material 3 dependencies.
+6. Gradle, Android Gradle Plugin, Kotlin, Compose compiler/plugin, and Compose BOM versions.
+7. Existing navigation architecture and all destinations.
+8. All screens, dialogs, bottom sheets, menus, and reusable UI components.
+9. ViewModels, state holders, repositories, and UI state models.
+10. Existing theme, colors, typography, shapes, icons, and resources.
+11. Existing application functionality and user interaction flows.
+
+Read the relevant source files instead of assuming how the app works.
+
+Search the whole project for screen implementations, routes, navigation destinations, and reusable composables.
+
+Create an internal inventory of all screens and their responsibilities before redesigning them.
+
+IMPORTANT:
+
+- Do not remove existing features.
+- Do not change business logic just to make the UI easier to implement.
+- Do not replace real data with mock data.
+- Do not remove existing event handlers or state management.
+- Do not break navigation routes.
+- Do not silently remove settings, options, or less frequently used functionality.
+- Do not invent new application functionality unless it is necessary to complete an existing interaction.
+- Preserve all existing permission handling, system integrations, background services, and application behavior.
+
+The visual layer should be redesigned while the existing functionality remains intact.
+
+If the project uses XML Views instead of Compose, first assess whether a full migration is genuinely justified. Do not rewrite the entire application architecture unnecessarily. Keep the implementation compatible with the existing project and use Material 3 principles.
+
+3. MATERIAL DESIGN 3 DESIGN SYSTEM
+
+Establish a centralized design system before redesigning individual screens.
+
+Do not scatter arbitrary colors, dimensions, shapes, or typography definitions throughout the application.
+
+Create or improve reusable theme resources and components.
+
+3.1 Color system
+
+Use Material 3 semantic color roles.
+
+The theme should include the appropriate roles:
+
+- primary
+- onPrimary
+- primaryContainer
+- onPrimaryContainer
+- secondary
+- onSecondary
+- secondaryContainer
+- onSecondaryContainer
+- tertiary
+- onTertiary
+- tertiaryContainer
+- onTertiaryContainer
+- error
+- onError
+- errorContainer
+- onErrorContainer
+- background / surface
+- onSurface
+- onSurfaceVariant
+- surfaceContainerLowest
+- surfaceContainerLow
+- surfaceContainer
+- surfaceContainerHigh
+- surfaceContainerHighest
+- surfaceDim
+- surfaceBright
+- inverseSurface
+- inverseOnSurface
+- inversePrimary
+- outline
+- outlineVariant
+
+Use the correct foreground/background tonal pairings.
+
+For example:
+
+- Primary content should use onPrimary when placed on primary.
+- Content inside primaryContainer should use onPrimaryContainer.
+- Normal text on surfaces should use onSurface.
+- Secondary descriptions should generally use onSurfaceVariant.
+- Subtle dividers should use outlineVariant.
+
+Do not randomly combine unrelated colors.
+
+Dynamic color
+
+Support Android Dynamic Color on Android 12 and later when it is appropriate for the app.
+
+Use the system wallpaper-derived color scheme through the official Compose Material 3 APIs.
+
+Provide a consistent static light/dark fallback for devices or situations where dynamic color is unavailable or disabled.
+
+Dynamic color should not cause the application to lose its visual identity or make important UI elements unreadable.
+
+If the app has a recognizable brand color, preserve that identity intelligently.
+
+Do not blindly use the default purple Material color scheme if it does not fit the application's identity.
+
+Theme modes
+
+Support:
+
+- System default
+- Light mode
+- Dark mode
+
+If the application already has theme preferences, preserve them and connect them to the new theme system.
+
+If no theme preference exists, implement a simple and consistent theme selection mechanism only when appropriate for the current application.
+
+Avoid flickering between light and dark themes during startup.
+
+3.2 Typography
+
+Use Material 3 Typography as the single typography system.
+
+Use the appropriate semantic styles:
+
+- displayLarge / displayMedium / displaySmall
+- headlineLarge / headlineMedium / headlineSmall
+- titleLarge / titleMedium / titleSmall
+- bodyLarge / bodyMedium / bodySmall
+- labelLarge / labelMedium / labelSmall
+
+Apply typography intentionally.
+
+Rules:
+
+- Screen titles must be visually distinct from body text.
+- Section titles should have clear hierarchy.
+- Descriptions should use lower emphasis.
+- Important values may use larger or emphasized typography.
+- Button text should be concise and readable.
+- Avoid excessive font sizes.
+- Avoid using the same font weight and size for every piece of text.
+- Maintain comfortable line heights and readable text lengths.
+
+Roboto or Roboto Flex is acceptable as the native Material typeface.
+
+Use emphasized typography selectively rather than making everything bold.
+
+3.3 Shapes
+
+Establish consistent Material 3 shape tokens.
+
+Use the appropriate shape roles:
+
+- extraSmall: approximately 4dp
+- small: approximately 8dp
+- medium: approximately 12dp
+- large: approximately 16dp
+- largeIncreased: approximately 20dp
+- extraLarge: approximately 28dp
+- extraLargeIncreased: approximately 32dp
+- extraExtraLarge: approximately 48dp
+- full: fully rounded components
+
+Apply shapes according to component purpose.
+
+Examples:
+
+- Buttons and chips: full or pill-shaped.
+- Text fields: small or medium.
+- Standard cards: medium.
+- Prominent containers: large.
+- Dialogs and modal sheets: extra-large.
+- Floating controls: appropriately rounded.
+
+Do not give every element the same corner radius.
+
+Avoid excessive rounded containers that make the UI look childish or visually bloated.
+
+3.4 Spacing and layout
+
+Use a consistent 8dp-based spacing system.
+
+Prefer reusable spacing definitions rather than arbitrary values across individual screens.
+
+Typical spacing values:
+
+- 4dp: compact internal adjustment where necessary.
+- 8dp: small gaps.
+- 12dp: compact content spacing.
+- 16dp: standard component spacing and screen padding.
+- 24dp: section spacing.
+- 32dp: major content separation.
+- 40dp and above: larger visual separation when justified.
+
+Keep alignment consistent.
+
+Avoid:
+
+- Text touching screen edges.
+- Inconsistent horizontal padding.
+- Random gaps between similar components.
+- Unnecessary nested cards.
+- Excessive empty space.
+- Content that appears cramped.
+- Elements that become too large just because a screen has more available space.
+
+Do not force every element into a card.
+
+Use direct surface-based grouping when it provides a cleaner visual hierarchy.
+
+3.5 Elevation and surfaces
+
+Follow the Material 3 tonal elevation model.
+
+Prefer surface-container tonal differences instead of relying on heavy shadows.
+
+Use the appropriate surface roles to distinguish:
+
+- Main screen background.
+- Secondary content sections.
+- Cards and grouped content.
+- Navigation surfaces.
+- Elevated menus and modal components.
+
+Avoid:
+
+- Large black shadows.
+- Excessive borders.
+- Unnecessary gradients.
+- Glassmorphism everywhere.
+- Randomly colored cards.
+- Multiple layers of nested containers without a functional reason.
+
+Shadows may be used where genuinely needed for visual separation.
+
+4. APPLICATION STRUCTURE AND NAVIGATION
+
+Redesign the application shell based on the actual navigation structure.
+
+Use Material 3 navigation components.
+
+Depending on the actual number of primary destinations and available window size, select the most appropriate patterns:
+
+- NavigationBar for compact mobile layouts.
+- NavigationRail for medium layouts.
+- NavigationDrawer for expanded layouts where appropriate.
+
+Do not introduce navigation destinations that do not exist.
+
+Do not hide important existing destinations merely to achieve a minimal design.
+
+Top app bar
+
+Use an appropriate Material 3 top app bar:
+
+- Small top app bar for normal content screens.
+- Center-aligned top app bar when appropriate.
+- Medium or large top app bar when the screen benefits from a prominent title and scrolling behavior.
+
+Ensure the title, navigation icon, and action icons are properly aligned.
+
+Avoid overcrowded toolbars.
+
+Navigation behavior
+
+Preserve:
+
+- Existing navigation routes.
+- Back-stack behavior.
+- Deep links where present.
+- Existing route arguments.
+- Screen state restoration.
+- Current selection behavior.
+
+Make the selected navigation destination visually clear.
+
+Navigation should feel predictable and native.
+
+5. REDESIGN EVERY SCREEN
+
+This is one of the most important requirements.
+
+Do not redesign only the home screen.
+
+Inspect every existing screen and apply the new design system consistently.
+
+For each screen:
+
+1. Identify its purpose.
+2. Identify its most important content.
+3. Determine its primary user action.
+4. Determine secondary actions.
+5. Group related information.
+6. Improve visual hierarchy.
+7. Improve component placement.
+8. Improve spacing.
+9. Select appropriate Material 3 components.
+10. Check different UI states.
+11. Preserve all existing functionality.
+
+Screen-specific design
+
+Do not blindly apply the same layout to every screen.
+
+Use designs appropriate for each screen's purpose.
+
+For example:
+
+- Dashboard screens should prioritize important information and common actions.
+- Settings screens should use clear categories and understandable descriptions.
+- Form screens should prioritize input clarity and validation feedback.
+- Detail screens should emphasize their primary content.
+- Lists should have consistent item layouts and interaction states.
+- Configuration screens should group related options logically.
+- Empty screens should explain what is missing and how to proceed.
+- Error screens should provide understandable messages and recovery actions.
+
+Do not invent screens merely to make the application look more complete.
+
+6. MATERIAL 3 COMPONENT LIBRARY
+
+Prefer official Jetpack Compose Material 3 components.
+
+Use the appropriate components instead of manually drawing standard controls.
+
+Review the entire application for reusable component opportunities.
+
+The design system should cover the following.
+
+Actions
+
+- Button
+- FilledTonalButton
+- OutlinedButton
+- TextButton
+- ElevatedButton
+- IconButton
+- FilledIconButton
+- FloatingActionButton
+- ExtendedFloatingActionButton
+
+Use each variant according to its visual importance.
+
+Do not make every action a primary filled button.
+
+Establish a clear hierarchy between primary, secondary, and tertiary actions.
+
+Inputs
+
+- OutlinedTextField
+- TextField
+- Checkbox
+- Switch
+- RadioButton
+- Slider
+- FilterChip
+- InputChip
+- AssistChip
+- SuggestionChip
+
+Make input labels, helper text, validation, and error states clear.
+
+Avoid unnecessary decorative controls.
+
+Containment
+
+Use suitable variants of:
+
+- Card
+- ElevatedCard
+- OutlinedCard
+- Surface
+- Dialog
+- ModalBottomSheet
+
+Choose components according to information hierarchy rather than wrapping everything inside cards.
+
+Data display
+
+Use Material 3 list patterns and appropriate supporting components.
+
+List items must have:
+
+- Consistent alignment.
+- Clear title and supporting text.
+- Correct icon positioning.
+- Appropriate trailing actions.
+- Suitable selected and disabled states.
+
+Avoid unnecessarily tall list items.
+
+Communication and feedback
+
+Use:
+
+- Snackbar
+- CircularProgressIndicator
+- LinearProgressIndicator
+- Tooltip
+- Dialog
+- Appropriate loading and error indicators.
+
+All feedback should be connected to the application's actual states.
+
+Do not display fake success messages.
+
+Do not show permanent loading indicators when the operation has already completed.
+
+7. M3 EXPRESSIVE DESIGN
+
+Use Material 3 Expressive principles selectively.
+
+The objective is to make the UI feel more responsive, polished, and alive without sacrificing usability.
+
+Where supported by the current project's Compose Material 3 version, consider:
+
+- Expressive button sizing.
+- Enhanced component shapes.
+- Spring-based component animations.
+- Expressive list and menu patterns.
+- Emphasized typography.
+- Shape transitions.
+- More expressive selected and pressed states.
+- Motion-aware state transitions.
+
+Use official APIs that actually exist in the project's current dependency versions.
+
+Check the Compose BOM and API availability before using experimental APIs.
+
+Do not blindly copy APIs from a newer Material 3 release.
+
+Use appropriate opt-ins only when necessary.
+
+Do not add an unsupported dependency solely to imitate an animation.
+
+Motion principles
+
+Animations must communicate a meaningful UI transition.
+
+Examples:
+
+- A selected navigation item changes state smoothly.
+- A dialog enters and exits naturally.
+- A bottom sheet responds smoothly to user gestures.
+- Expandable settings sections animate their content.
+- Loading indicators communicate ongoing operations.
+- Content changes do not suddenly jump across the screen.
+
+Use spring-based motion for suitable interactive component behavior.
+
+Use appropriate emphasized transitions for screen-level movement.
+
+Avoid:
+
+- Animating every element.
+- Excessively long transitions.
+- Distracting bouncing.
+- Unnecessary parallax.
+- Animations that delay user actions.
+- Motion that causes layout instability.
+
+Prioritize responsiveness over visual effects.
+
+8. RESPONSIVE AND ADAPTIVE LAYOUT
+
+Do not build the entire application around one fixed phone resolution.
+
+Use Android Window Size Classes or suitable adaptive Material 3 APIs where supported.
+
+Consider:
+
+- Compact phones.
+- Large phones.
+- Foldables.
+- Tablets.
+- Resizable application windows.
+
+Adapt navigation, content arrangement, and component sizing to available space.
+
+Examples:
+
+- Compact layouts use mobile navigation patterns.
+- Medium layouts may use a navigation rail and supporting content panes.
+- Expanded layouts can use a drawer or multi-pane structure where suitable.
+
+On large displays, constrain text-heavy content to a comfortable maximum width.
+
+Avoid stretching paragraphs and forms across the entire screen.
+
+When using list-detail patterns, provide an appropriate multi-pane layout on larger windows while preserving a usable single-pane experience on compact screens.
+
+Do not put interactive controls across a foldable hinge.
+
+9. EDGE-TO-EDGE AND SYSTEM UI
+
+Implement correct Android edge-to-edge behavior.
+
+Pay particular attention to:
+
+- Status bar.
+- Navigation bar.
+- Display cutouts.
+- Gesture navigation.
+- Three-button navigation.
+- IME and keyboard insets.
+- Bottom navigation insets.
+- Top app bar insets.
+- Modal and bottom sheet insets.
+
+Use the appropriate Compose WindowInsets APIs.
+
+Do not simply hide system bars to make the application appear immersive.
+
+Do not allow content to overlap system icons or navigation gestures.
+
+The app must remain usable when the keyboard opens.
+
+Check scrolling behavior when content exceeds the visible screen height.
+
+10. ACCESSIBILITY AND USABILITY
+
+Accessibility is mandatory.
+
+Verify:
+
+- Minimum touch targets around 48dp.
+- Appropriate contrast.
+- TalkBack semantics.
+- Meaningful content descriptions.
+- Correct button labels.
+- Logical focus order.
+- Text readability.
+- Scalable text.
+- Clear selected, disabled, and error states.
+
+Target WCAG contrast guidance where applicable:
+
+- At least 4.5:1 for normal text.
+- At least 3:1 for large text and relevant non-text UI boundaries.
+
+Do not use color as the only way to communicate status.
+
+Icon-only buttons must have meaningful accessibility descriptions.
+
+Avoid excessively small text.
+
+Do not remove system accessibility behavior.
+
+11. CODE ARCHITECTURE AND IMPLEMENTATION QUALITY
+
+Keep the code maintainable.
+
+Prefer a clear separation between:
+
+- Theme definitions.
+- Design tokens.
+- Reusable components.
+- Screen layouts.
+- Navigation.
+- UI state.
+- Business logic.
+
+For a Jetpack Compose project, use a consistent structure appropriate to the existing architecture.
+
+For example, the project may use files or packages for:
+
+- theme/Color.kt
+- theme/Theme.kt
+- theme/Type.kt
+- theme/Shape.kt
+- ui/components/
+- ui/screens/
+- navigation/
+
+This is an example, not a requirement to restructure everything into these exact paths.
+
+Create reusable components when multiple screens need the same visual or behavioral pattern.
+
+Do not create excessive abstractions for components used only once without a good reason.
+
+Use:
+
+- MaterialTheme.colorScheme
+- MaterialTheme.typography
+- MaterialTheme.shapes
+- Appropriate Material 3 composition patterns.
+
+Avoid hardcoded colors, typography, and arbitrary dimensions inside individual screen implementations.
+
+Keep any necessary custom colors centralized in the theme system.
+
+Use proper Compose state handling.
+
+Avoid:
+
+- Unnecessary recompositions.
+- Incorrect remember usage.
+- Mutable state that is not observable.
+- Blocking the main thread.
+- Duplicate state sources.
+- Excessive nested composables without clear responsibilities.
+- Giant composable functions that are difficult to maintain.
+- Breaking existing ViewModel contracts.
+
+Use stable state models and preserve existing state flows.
+
+12. STRICT PROJECT CONSTRAINTS
+
+These rules are mandatory.
+
+1. Do not downgrade Gradle.
+2. Do not randomly upgrade Gradle, AGP, Kotlin, Compose BOM, or Android SDK versions.
+3. Do not modify build configuration unless it is genuinely necessary.
+4. Do not replace the project's existing architecture unnecessarily.
+5. Do not introduce libraries that duplicate functionality already available in the project.
+6. Do not remove dependencies without checking their actual usage.
+7. Do not change the application's package name.
+8. Do not modify signing configuration.
+9. Do not modify permissions unless a genuine UI feature requires it.
+10. Do not modify services, receivers, or background processing unrelated to UI.
+11. Do not delete working features to simplify implementation.
+12. Do not use fake data to make redesigned screens look populated.
+13. Do not leave TODO placeholders in place of required functionality.
+14. Do not silently disable buttons or interactions.
+15. Do not break existing application state or persistence.
+
+If a dependency update is absolutely necessary, explain exactly why before changing it and prefer the smallest compatible change.
+
+The new interface must work with the project's existing technical environment.
+
+13. VISUAL QUALITY REQUIREMENTS
+
+The final application must satisfy the following design criteria.
+
+General appearance
+
+- Modern native Android appearance.
+- Consistent Material 3 visual language.
+- Clear visual hierarchy.
+- Balanced whitespace.
+- Consistent alignment.
+- Appropriate component density.
+- Restrained use of accent colors.
+- Clean surface layering.
+- Consistent typography.
+- High-quality iconography.
+- No unnecessary decorative clutter.
+
+Component quality
+
+- Buttons must have consistent height, shape, and typography.
+- Cards must have consistent internal padding.
+- Text fields must have consistent sizes and state behavior.
+- Lists must have aligned content and actions.
+- Dialogs must use appropriate sizes and spacing.
+- Navigation components must visually match the app theme.
+- Loading and error states must look intentional.
+
+Avoid these design mistakes
+
+- Random gradients.
+- Excessive drop shadows.
+- Excessive glassmorphism.
+- Too many nested cards.
+- Different corner radii on visually identical components.
+- Random icon styles.
+- Inconsistent horizontal margins.
+- Oversized headers that waste screen space.
+- Extremely dense settings pages.
+- Text that is too small.
+- Overuse of bright accent colors.
+- Default-looking screens with no visual hierarchy.
+- Components that look like they belong to different applications.
+
+Do not sacrifice usability for visual appearance.
+
+14. IMPLEMENTATION WORKFLOW
+
+Follow this workflow in order.
+
+Phase A — Project audit
+
+Inspect the repository.
+
+Identify the existing framework, architecture, screens, components, navigation, dependencies, and functionality.
+
+Create a complete list of screens that require redesign.
+
+Do not skip less frequently used screens.
+
+Phase B — Establish the design system
+
+Implement or improve:
+
+- Light color scheme.
+- Dark color scheme.
+- Dynamic color support where appropriate.
+- Theme preferences if already supported.
+- Typography.
+- Shapes.
+- Spacing definitions.
+- Reusable Material 3 components.
+
+Ensure the application has one consistent source of truth for visual tokens.
+
+Phase C — Redesign application shell
+
+Improve:
+
+- Main application scaffold.
+- Top app bars.
+- Navigation.
+- Main content containers.
+- System insets.
+- Theme integration.
+
+Phase D — Redesign every screen
+
+Work through the complete screen inventory.
+
+For each screen:
+
+- Reorganize content.
+- Improve hierarchy.
+- Replace inappropriate components.
+- Improve spacing and alignment.
+- Apply theme tokens.
+- Implement appropriate loading, empty, error, selected, disabled, and success states.
+- Preserve all original event handlers and logic.
+
+Phase E — Interactions and animations
+
+Implement suitable:
+
+- Pressed states.
+- Selected states.
+- Expand/collapse behavior.
+- Dialog transitions.
+- Bottom sheet interactions.
+- Navigation transitions.
+- Loading feedback.
+
+Verify that every existing action still behaves correctly.
+
+Phase F — Adaptive layouts and accessibility
+
+Inspect layouts at different available widths and heights.
+
+Verify insets, keyboard behavior, touch targets, text scaling, and accessibility semantics.
+
+Phase G — Build and testing
+
+Run the appropriate project build using the existing Gradle setup.
+
+At minimum, attempt the relevant debug build and existing unit tests.
+
+Fix all compilation errors caused by your changes.
+
+Check for:
+
+- Missing imports.
+- Incorrect Compose APIs.
+- Unsupported experimental APIs.
+- Incorrect state handling.
+- Material 2 and Material 3 conflicts.
+- Resource errors.
+- Navigation regressions.
+- Layout issues.
+- Warnings introduced by the redesign.
+
+Do not claim the application builds successfully unless the build actually succeeds.
+
+If an emulator or device is available, inspect the rendered application.
+
+Test representative screens in:
+
+- Light mode.
+- Dark mode.
+- Compact phone dimensions.
+- Larger available dimensions.
+
+If visual inspection is unavailable, clearly report that limitation.
+
+15. ACCEPTANCE CRITERIA
+
+The task is complete only when the following conditions are satisfied:
+
+[ ] Every existing application screen has been inspected.
+
+[ ] Every relevant screen has been redesigned.
+
+[ ] A centralized Material 3 theme exists.
+
+[ ] Light and dark themes work correctly.
+
+[ ] Dynamic color is supported where appropriate.
+
+[ ] Typography follows the Material 3 type scale.
+
+[ ] Shapes and spacing are consistent.
+
+[ ] Navigation remains functional.
+
+[ ] Existing business logic is preserved.
+
+[ ] Existing buttons and interactions still work.
+
+[ ] Loading, error, and empty states are handled.
+
+[ ] Edge-to-edge and system insets are correct.
+
+[ ] Layouts adapt to available screen sizes.
+
+[ ] Accessibility semantics and touch targets are addressed.
+
+[ ] Animations are appropriate and do not obstruct interaction.
+
+[ ] The project compiles successfully, or any external blocker is documented precisely.
+
+[ ] No existing feature has been silently removed.
+
+16. FINAL REPORT
+
+After completing the implementation, provide a concise but specific report containing:
+
+1. Summary of the overall UI redesign.
+2. List of screens redesigned.
+3. Design system and theme changes.
+4. New reusable components.
+5. Navigation and adaptive layout improvements.
+6. Animation and interaction changes.
+7. Accessibility improvements.
+8. Files created, modified, and removed.
+9. Build and test results.
+10. Any remaining limitations or incomplete work.
+
+For any incomplete item, explain what remains and why.
+
+Do not claim that a feature has been tested if it has not been tested.
+
+---
+
+FINAL INSTRUCTION
+
+Take ownership of the complete UI redesign.
+
+Do not merely describe what should be changed.
+
+Do not stop after producing an audit.
+
+Do not redesign only the home screen.
+
+Do not replace the application's identity with a generic template.
+
+Study the existing application, understand how it works, establish a consistent Material 3 design system, and implement a complete redesign across the actual project.
+
+The most important priorities, in order, are:
+
+1. Preserve all existing functionality.
+2. Achieve a cohesive and professional Material 3 design.
+3. Improve usability and information hierarchy.
+4. Maintain code quality and compatibility.
+5. Verify the implementation through actual builds and available tests.
+
+Make thoughtful design decisions based on the actual application rather than asking me to specify every screen or component.
+
+Start by inspecting the repository, then proceed through the complete implementation.
