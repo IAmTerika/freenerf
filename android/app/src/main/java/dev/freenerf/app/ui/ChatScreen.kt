@@ -65,7 +65,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -109,6 +108,7 @@ import dev.freenerf.app.AppContainer
 import dev.freenerf.app.PendingPermission
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.ui.components.MarkdownText
+import dev.freenerf.app.ui.theme.AppLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -174,7 +174,7 @@ fun ChatScreen(
     // Small app bar that takes a tonal fill once the conversation scrolls under
     // it, like the M3 web shell. The title stays one line; the status line under
     // it carries a colour-coded dot so a running agent is visible at a glance.
-    val appBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+    val appBarScroll = TopAppBarDefaults.pinnedScrollBehavior(
         rememberTopAppBarState(),
     )
 
@@ -183,7 +183,7 @@ fun ChatScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 navigationIcon = {
                     if (showNavigationDrawer) {
                         IconButton(onClick = onOpenNavigation) {
@@ -197,7 +197,7 @@ fun ChatScreen(
                             text = state.title.ifBlank {
                                 if (state.items.isEmpty()) "New session" else "Session"
                             },
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -239,10 +239,6 @@ fun ChatScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
                 scrollBehavior = appBarScroll,
                 actions = {
                     if (!showNavigationDrawer) {
@@ -354,7 +350,7 @@ fun ChatScreen(
 
             if (state.items.isEmpty()) {
                 Column(
-                    Modifier.fillMaxSize().widthIn(max = 880.dp)
+                    Modifier.widthIn(max = AppLayout.expandedContentWidth).fillMaxSize()
                         .align(Alignment.CenterHorizontally),
                 ) {
                     SessionStart(
@@ -369,7 +365,7 @@ fun ChatScreen(
             // long answers stay a comfortable measure instead of full-bleed.
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().widthIn(max = 880.dp)
+                modifier = Modifier.widthIn(max = AppLayout.expandedContentWidth).fillMaxSize()
                     .align(Alignment.CenterHorizontally),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -472,7 +468,7 @@ private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
                 .size(88.dp)
                 .background(
                     MaterialTheme.colorScheme.primaryContainer,
-                    RoundedCornerShape(28.dp),
+                    MaterialTheme.shapes.extraLarge,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -854,7 +850,7 @@ private fun ToolCardView(tool: ToolCard) {
                 Box(
                     Modifier
                         .size(32.dp)
-                        .background(tileColor, RoundedCornerShape(10.dp)),
+                        .background(tileColor, MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (tool.status) {
@@ -939,7 +935,7 @@ private fun ToolCardView(tool: ToolCard) {
                                     .fillMaxWidth()
                                     .background(
                                         MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        RoundedCornerShape(12.dp),
+                                        MaterialTheme.shapes.medium,
                                     )
                                     .horizontalScroll(rememberScrollState())
                                     .padding(10.dp),
@@ -957,7 +953,7 @@ private fun ToolCardView(tool: ToolCard) {
                                     .fillMaxWidth()
                                     .background(
                                         MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        RoundedCornerShape(12.dp),
+                                        MaterialTheme.shapes.medium,
                                     )
                                     .horizontalScroll(rememberScrollState())
                                     .padding(10.dp),
@@ -1205,7 +1201,7 @@ private fun Composer(
                             .onFocusChanged { composerFocused = it.isFocused },
                         placeholder = { Text("Describe a task…") },
                         maxLines = 6,
-                        shape = RoundedCornerShape(22.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
@@ -1254,7 +1250,7 @@ fun ApprovalDialog(pending: PendingPermission, onAnswer: (Boolean) -> Unit) {
                 if (pending.detail.isNotBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         SelectionContainer {
                             Text(

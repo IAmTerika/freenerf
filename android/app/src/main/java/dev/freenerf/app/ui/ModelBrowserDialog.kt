@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,8 +24,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.ui.theme.AppSpacing
 import org.json.JSONObject
 
 /**
@@ -95,8 +97,12 @@ fun ModelBrowserDialog(
         onDismissRequest = onDismiss,
         title = { Text("Models") },
         text = {
-            Column(Modifier.fillMaxWidth().height(480.dp)) {
-                TabRow(selectedTabIndex = index) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 280.dp, max = 480.dp),
+            ) {
+                PrimaryTabRow(selectedTabIndex = index) {
                     AppSettings.PROVIDERS.forEachIndexed { position, id ->
                         Tab(
                             selected = index == position,
@@ -113,7 +119,7 @@ fun ModelBrowserDialog(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = AppSpacing.small),
                 ) {
                     OutlinedTextField(
                         value = query,

@@ -2,6 +2,7 @@ package dev.freenerf.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -38,7 +41,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -46,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -66,6 +69,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.ui.theme.AppLayout
+import dev.freenerf.app.ui.theme.AppSpacing
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,7 +193,7 @@ fun SessionsScreen(
     // Coming back from a session must show the title/state it ended with.
     LaunchedEffect(Unit) { viewModel.refresh() }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
         rememberTopAppBarState(),
     )
 
@@ -197,10 +202,10 @@ fun SessionsScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = {
                     Column {
-                        Text("Sessions", style = MaterialTheme.typography.headlineMedium)
+                        Text("Sessions", style = MaterialTheme.typography.titleLarge)
                         Text(
                             when {
                                 state.sessions.isEmpty() -> "Your workspace"
@@ -244,7 +249,7 @@ fun SessionsScreen(
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             // Two columns from tablet width, mirroring the web session grid.
-            val wide = maxWidth >= 900.dp
+            val wide = maxWidth >= AppLayout.sessionGridBreakpoint
             Column(Modifier.fillMaxSize()) {
                 if (state.searching) {
                     OutlinedTextField(
@@ -265,12 +270,9 @@ fun SessionsScreen(
                     )
                 }
 
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = AppSpacing.xSmall),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.xSmall),
                 ) {
                     Text(
                         when (state.sessions.size) {
@@ -280,27 +282,36 @@ fun SessionsScreen(
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = AppSpacing.standard),
                     )
-                    Spacer(Modifier.weight(1f))
-                    listOf("all" to "All", "open" to "Open", "closed" to "Closed")
-                        .forEach { (value, label) ->
-                            FilterChip(
-                                selected = state.filter == value,
-                                onClick = { viewModel.setFilter(value) },
-                                label = { Text(label) },
-                                leadingIcon = if (state.filter == value) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = AppSpacing.standard),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf("all" to "All", "open" to "Open", "closed" to "Closed")
+                            .forEach { (value, label) ->
+                                FilterChip(
+                                    selected = state.filter == value,
+                                    onClick = { viewModel.setFilter(value) },
+                                    label = { Text(label) },
+                                    leadingIcon = if (state.filter == value) {
+                                        {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
                                     }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
+                                )
+                            }
+                    }
                 }
 
                 when {
@@ -317,7 +328,10 @@ fun SessionsScreen(
 
                     wide -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(340.dp),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .widthIn(max = AppLayout.sessionContentWidth)
+                            .fillMaxSize()
+                            .align(Alignment.CenterHorizontally),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -359,10 +373,13 @@ fun SessionsScreen(
                     }
 
                     else -> LazyColumn(
-                        Modifier.fillMaxSize(),
+                        Modifier
+                            .widthIn(max = AppLayout.sessionContentWidth)
+                            .fillMaxSize()
+                            .align(Alignment.CenterHorizontally),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
+                            start = AppSpacing.standard,
+                            end = AppSpacing.standard,
                             top = 4.dp,
                             bottom = 96.dp,
                         ),
@@ -481,6 +498,10 @@ private fun SessionCard(
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClick = onOpen),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
     ) {
         Row(
             Modifier.padding(start = 14.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
@@ -489,7 +510,7 @@ private fun SessionCard(
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(
                         if (closed) {
                             MaterialTheme.colorScheme.surfaceContainerHighest

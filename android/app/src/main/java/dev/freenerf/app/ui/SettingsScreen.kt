@@ -18,23 +18,30 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,8 +75,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -96,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -109,6 +115,8 @@ import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.ui.components.FileBrowserDialog
 import dev.freenerf.app.ui.theme.parseHexColor
 import dev.freenerf.app.ui.theme.themeAccentColor
+import dev.freenerf.app.ui.theme.AppLayout
+import dev.freenerf.app.ui.theme.AppSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -140,6 +148,7 @@ fun SettingsScreen(
     onWorkspaceChanged: () -> Unit,
     showNavigationDrawer: Boolean,
     onOpenNavigation: () -> Unit,
+    reserveSystemNavigationInset: Boolean = false,
     requestedCategory: Int = -1,
     navigationRequest: Int = 0,
     modifier: Modifier = Modifier,
@@ -206,51 +215,62 @@ fun SettingsScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        AnimatedContent(
-            targetState = selectedCategory,
-            modifier = Modifier.fillMaxSize().padding(padding),
-            label = "settings_category_navigation",
-            transitionSpec = {
-                if (targetState == -1) {
-                    (slideInHorizontally(
-                        initialOffsetX = { -it / 8 },
-                        animationSpec = tween(220),
-                    ) + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(
-                            targetOffsetX = { it / 8 },
-                            animationSpec = tween(160),
-                        ) + fadeOut(tween(120)))
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .then(if (reserveSystemNavigationInset) Modifier.navigationBarsPadding() else Modifier),
+        ) {
+            AnimatedContent(
+                targetState = selectedCategory,
+                modifier = Modifier
+                    .widthIn(max = AppLayout.expandedContentWidth)
+                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .align(Alignment.TopCenter),
+                label = "settings_category_navigation",
+                transitionSpec = {
+                    if (targetState == -1) {
+                        (slideInHorizontally(
+                            initialOffsetX = { -it / 8 },
+                            animationSpec = tween(220),
+                        ) + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(
+                                targetOffsetX = { it / 8 },
+                                animationSpec = tween(160),
+                            ) + fadeOut(tween(120)))
+                    } else {
+                        (slideInHorizontally(
+                            initialOffsetX = { it / 8 },
+                            animationSpec = tween(220),
+                        ) + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(
+                                targetOffsetX = { -it / 8 },
+                                animationSpec = tween(160),
+                            ) + fadeOut(tween(120)))
+                    }
+                },
+            ) { destination ->
+                if (destination == -1) {
+                    SettingsHome(settings) { selectedCategory = it }
                 } else {
-                    (slideInHorizontally(
-                        initialOffsetX = { it / 8 },
-                        animationSpec = tween(220),
-                    ) + fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(
-                            targetOffsetX = { -it / 8 },
-                            animationSpec = tween(160),
-                        ) + fadeOut(tween(120)))
-                }
-            },
-        ) { destination ->
-            if (destination == -1) {
-                SettingsHome(settings) { selectedCategory = it }
-            } else {
-                stateHolder.SaveableStateProvider("settings-$destination") {
-                    when (destination) {
-                        0 -> GeneralTab(settings, ::apply)
-                        1 -> AppearanceTab(settings, ::apply)
-                        2 -> ProvidersTab(container, settings, ::apply, ::notify)
-                        3 -> ModelsTab(container, settings, ::apply, ::notify)
-                        4 -> PermissionsTab(settings, ::apply)
-                        5 -> WorkspaceTab(
-                            container = container,
-                            settings = settings,
-                            notify = ::notify,
-                            onWorkspaceChanged = onWorkspaceChanged,
-                            apply = ::apply,
-                        )
-                        6 -> SshTab(container, settings, ::apply, ::notify)
-                        else -> AboutTab(container)
+                    stateHolder.SaveableStateProvider("settings-$destination") {
+                        when (destination) {
+                            0 -> GeneralTab(settings, ::apply)
+                            1 -> AppearanceTab(settings, ::apply)
+                            2 -> ProvidersTab(container, settings, ::apply, ::notify)
+                            3 -> ModelsTab(container, settings, ::apply, ::notify)
+                            4 -> PermissionsTab(settings, ::apply)
+                            5 -> WorkspaceTab(
+                                container = container,
+                                settings = settings,
+                                notify = ::notify,
+                                onWorkspaceChanged = onWorkspaceChanged,
+                                apply = ::apply,
+                            )
+                            6 -> SshTab(container, settings, ::apply, ::notify)
+                            else -> AboutTab(container)
+                        }
                     }
                 }
             }
@@ -297,51 +317,61 @@ private fun SettingsHome(settings: AppSettings, onOpenCategory: (Int) -> Unit) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
-        SETTINGS_CATEGORIES.forEachIndexed { index, category ->
-            SettingsCategoryRow(category) { onOpenCategory(index) }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column {
+                SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+                    SettingsCategoryRow(category) { onOpenCategory(index) }
+                    if (index != SETTINGS_CATEGORIES.lastIndex) {
+                        HorizontalDivider(Modifier.padding(start = 72.dp, end = 16.dp))
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun SettingsCategoryRow(category: SettingsCategory, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    category.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(category.label, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    category.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             Icon(
-                Icons.Filled.ChevronRight,
+                category.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(category.label, style = MaterialTheme.typography.titleSmall)
+            Text(
+                category.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -356,19 +386,18 @@ private fun SettingCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.padding(AppSpacing.standard),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
         ) {
             if (title != null) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             content()
@@ -384,7 +413,16 @@ private fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = AppSpacing.xSmall),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -397,7 +435,7 @@ private fun SwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -419,14 +457,22 @@ private fun InfoRow(label: String, value: String) {
 
 @Composable
 private fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .widthIn(max = AppLayout.expandedContentWidth)
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .align(Alignment.TopCenter)
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = if (maxWidth >= AppLayout.navigationRailBreakpoint) 24.dp else 16.dp,
+                    vertical = AppSpacing.standard,
+                ),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
+            content = content,
+        )
+    }
 }
 
 // ----------------------------------------------------------------------
@@ -459,23 +505,38 @@ private fun GeneralTab(settings: AppSettings, apply: (AppSettings, String?) -> U
                     apply(settings.copy(temperature = temperature), null)
                 },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = maxTokens,
-                    onValueChange = { maxTokens = it.filter(Char::isDigit) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text("Max tokens") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                OutlinedTextField(
-                    value = maxSteps,
-                    onValueChange = { maxSteps = it.filter(Char::isDigit) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text("Max steps") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val tokenField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    OutlinedTextField(
+                        value = maxTokens,
+                        onValueChange = { maxTokens = it.filter(Char::isDigit) },
+                        modifier = fieldModifier,
+                        label = { Text("Max tokens") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                val stepField: @Composable (Modifier) -> Unit = { fieldModifier ->
+                    OutlinedTextField(
+                        value = maxSteps,
+                        onValueChange = { maxSteps = it.filter(Char::isDigit) },
+                        modifier = fieldModifier,
+                        label = { Text("Max steps") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                if (maxWidth < 480.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        tokenField(Modifier.fillMaxWidth())
+                        stepField(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.small)) {
+                        tokenField(Modifier.weight(1f))
+                        stepField(Modifier.weight(1f))
+                    }
+                }
             }
             Button(
                 onClick = {
@@ -534,7 +595,10 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
                 AppSettings.THEME_MODES.forEach { mode ->
                     FilterChip(
                         selected = settings.themeMode == mode,
@@ -570,7 +634,10 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
                 AppSettings.CONTRAST_LEVELS.forEach { level ->
                     FilterChip(
                         selected = settings.themeContrast == level,
@@ -592,7 +659,9 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = AppSpacing.xSmall),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AppSettings.THEME_ACCENTS.forEach { accent ->
@@ -711,7 +780,10 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                 "Assistant messages, tables and code blocks use these roles.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
                 Button(onClick = {}) { Text("Primary") }
                 OutlinedButton(onClick = {}) { Text("Secondary") }
             }
@@ -787,7 +859,10 @@ private fun ProvidersTab(
 
     ScrollPage {
         SettingCard("Provider") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
                 AppSettings.PROVIDERS.forEach { option ->
                     FilterChip(
                         selected = provider == option,
@@ -1038,76 +1113,99 @@ private fun ModelsTab(
     }
 
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = index) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.standard, vertical = AppSpacing.small),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+        ) {
             AppSettings.PROVIDERS.forEachIndexed { position, id ->
-                Tab(
+                FilterChip(
                     selected = index == position,
                     onClick = { index = position },
-                    text = {
-                        Text(
-                            AppSettings.PROVIDER_SHORT[id] ?: id,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    label = { Text(AppSettings.PROVIDER_SHORT[id] ?: id) },
                 )
             }
         }
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.standard, vertical = AppSpacing.small),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
         ) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Filter models") },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
             )
-            OutlinedButton(
-                onClick = {
-                    testingEndpoint = true
-                    endpointStatus = null
-                    scope.launch {
-                        try {
-                            val count = container.testProviderEndpoint(provider)
-                            endpointStatus = true to when (count) {
-                                0 -> "Endpoint connected; it returned no models."
-                                1 -> "Endpoint connected; 1 model available."
-                                else -> "Endpoint connected; $count models available."
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            endpointStatus = false to
-                                (failure.message ?: "Endpoint test failed.")
-                        } finally {
-                            testingEndpoint = false
-                        }
-                    }
-                },
-                enabled = !testingEndpoint,
-                modifier = Modifier.padding(start = 8.dp),
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
             ) {
-                if (testingEndpoint) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Text("Test endpoint")
+                OutlinedButton(
+                    onClick = {
+                        testingEndpoint = true
+                        endpointStatus = null
+                        scope.launch {
+                            try {
+                                val count = container.testProviderEndpoint(provider)
+                                endpointStatus = true to when (count) {
+                                    0 -> "Endpoint connected; it returned no models."
+                                    1 -> "Endpoint connected; 1 model available."
+                                    else -> "Endpoint connected; $count models available."
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                endpointStatus = false to
+                                    (failure.message ?: "Endpoint test failed.")
+                            } finally {
+                                testingEndpoint = false
+                            }
+                        }
+                    },
+                    enabled = !testingEndpoint,
+                    modifier = Modifier.padding(start = AppSpacing.small),
+                ) {
+                    if (testingEndpoint) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Test endpoint")
+                    }
                 }
-            }
-            IconButton(onClick = { reload++ }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh catalog")
+                IconButton(onClick = { reload++ }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh catalog")
+                }
             }
         }
         endpointStatus?.let { (success, message) ->
-            Text(
-                message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (success) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            val background = if (success) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.errorContainer
+            }
+            val foreground = if (success) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onErrorContainer
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.standard),
+                color = background,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = foreground,
+                    modifier = Modifier.padding(AppSpacing.compact),
+                )
+            }
         }
         Text(
             "Current: ${settings.modelFor(provider)}",
@@ -1221,7 +1319,10 @@ private fun ModelsTab(
 private fun PermissionsTab(settings: AppSettings, apply: (AppSettings, String?) -> Unit) {
     ScrollPage {
         SettingCard("Permission mode") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
                 AppSettings.PERMISSION_MODES.forEach { mode ->
                     FilterChip(
                         selected = settings.permissionMode == mode,

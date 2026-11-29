@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
@@ -66,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.ui.components.FileBrowserDialog
+import dev.freenerf.app.ui.theme.AppLayout
 import kotlinx.coroutines.launch
 
 /**
@@ -108,7 +110,7 @@ fun RootScreen(container: AppContainer) {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val drawerNavigation = settings.drawerNavigation
-        val useRail = maxWidth >= 600.dp && !drawerNavigation
+        val useRail = maxWidth >= AppLayout.navigationRailBreakpoint && !drawerNavigation
 
         LaunchedEffect(drawerState.isOpen) {
             if (drawerState.isOpen) sessions.refresh()
@@ -249,6 +251,7 @@ fun RootScreen(container: AppContainer) {
                                     onWorkspaceChanged = { section = Section.Chat.key },
                                     showNavigationDrawer = drawerNavigation,
                                     onOpenNavigation = { scope.launch { drawerState.open() } },
+                                    reserveSystemNavigationInset = useRail || drawerNavigation,
                                     requestedCategory = settingsCategoryRequest,
                                     navigationRequest = settingsNavigationRequest,
                                 )
@@ -340,7 +343,7 @@ fun RootScreen(container: AppContainer) {
                                 section = Section.Settings.key
                             }
                         },
-                        icon = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        icon = { Icon(Icons.Filled.Terminal, contentDescription = null) },
                     )
                 }
             },
