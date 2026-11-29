@@ -27,6 +27,11 @@ data class SshConfig(
         get() = if (host.isBlank()) "not configured" else "$user@$host:$port"
 }
 
+data class SshDirectoryListing(
+    val path: String,
+    val directories: List<String>,
+)
+
 /**
  * Small SSH client used by the Remote settings tab and by the agent's
  * `ssh_exec` / `ssh_read_file` / `ssh_write_file` / `ssh_list_files` tools.
@@ -42,6 +47,25 @@ object SshClient {
         val out = runCommand(session, "pwd && uname -a 2>/dev/null || pwd", 15_000)
         "Connected to ${config.label}\n$out"
     }
+
+    fun workspacePath(config: SshConfig): String = withSftp(config) { sftp ->
+        resolveDirectory(sftp, config.remoteDir)
+    }
+
+    fun listDirectories(config: SshConfig, path: String): SshDirectoryListing =
+        withSftp(config) { sftp ->
+            val directory = resolveDirectory(sftp, path.ifBlank { config.remoteDir })
+            val entries = sftp.ls(directory)
+            val directories = buildList {
+                for (entry in entries) {
+                    val item = entry as ChannelSftp.LsEntry
+                    if (item.filename != "." && item.filename != ".." && item.attrs.isDir) {
+                        add(item.filename)
+                    }
+                }
+            }.sortedBy { it.lowercase() }
+            SshDirectoryListing(directory, directories)
+        }
 
     fun execute(config: SshConfig, request: JSONObject): JSONObject = try {
         val op = request.optString("op")
@@ -124,6 +148,23 @@ object SshClient {
         }
     }
 
+    private fun <T> withSftp(config: SshConfig, block: (ChannelSftp) -> T): T =
+        run(config) { session ->
+            val sftp = session.openChannel("sftp") as ChannelSftp
+            sftp.connect(CONNECT_TIMEOUT_MS)
+            try {
+                block(sftp)
+            } finally {
+                sftp.disconnect()
+            }
+        }
+
+    private fun resolveDirectory(sftp: ChannelSftp, requestedPath: String): String {
+        val path = resolveSftpPath(sftp.home, sftp.pwd(), requestedPath)
+        sftp.cd(path)
+        return sftp.pwd()
+    }
+
     private fun runCommand(session: Session, command: String, timeoutMs: Long): String {
         val channel = session.openChannel("exec") as ChannelExec
         val stdout = ByteArrayOutputStream()
@@ -196,5 +237,16 @@ object SshClient {
         } finally {
             sftp.disconnect()
         }
+    }
+}
+
+internal fun resolveSftpPath(home: String, current: String, requestedPath: String): String {
+    val requested = requestedPath.trim()
+    return when {
+        requested.isBlank() || requested == "." -> current
+        requested == "~" -> home
+        requested.startsWith("~/") -> home.trimEnd('/') + requested.removePrefix("~")
+        requested.startsWith("/") -> requested
+        else -> current.trimEnd('/') + "/" + requested
     }
 }

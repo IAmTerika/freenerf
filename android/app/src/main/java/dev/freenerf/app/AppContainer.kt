@@ -8,6 +8,7 @@ import dev.freenerf.app.data.SettingsRepository
 import dev.freenerf.app.net.FreeLlmKeepAliveService
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
+import dev.freenerf.app.net.SshDirectoryListing
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.workspace.WorkspaceMirror
 import kotlinx.coroutines.CoroutineScope
@@ -228,6 +229,14 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     suspend fun testSsh(): String = withContext(Dispatchers.IO) {
         runCatching { SshClient.test(sshConfig()) }
             .getOrElse { "SSH connection failed: ${it.message}" }
+    }
+
+    suspend fun sshWorkspacePath(): String = withContext(Dispatchers.IO) {
+        SshClient.workspacePath(sshConfig())
+    }
+
+    suspend fun listSshDirectories(path: String): SshDirectoryListing = withContext(Dispatchers.IO) {
+        SshClient.listDirectories(sshConfig(), path)
     }
 
     // ------------------------------------------------------------------

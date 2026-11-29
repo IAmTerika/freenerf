@@ -118,6 +118,7 @@ import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.ui.components.MarkdownText
 import dev.freenerf.app.ui.theme.AppLayout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.graphics.BitmapFactory
@@ -141,6 +142,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by container.settings.collectAsStateWithLifecycle()
+    var sshWorkspacePath by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     var input by rememberSaveable { mutableStateOf("") }
     var attachment by remember { mutableStateOf<String?>(null) }
@@ -149,6 +151,27 @@ fun ChatScreen(
     var renameText by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(
+        settings.workspaceMode,
+        settings.sshEnabled,
+        settings.sshConfigured,
+        settings.sshHost,
+        settings.sshPort,
+        settings.sshUser,
+        settings.sshRemoteDir,
+    ) {
+        sshWorkspacePath = null
+        if (settings.workspaceMode == "ssh" && settings.sshEnabled && settings.sshConfigured) {
+            try {
+                sshWorkspacePath = container.sshWorkspacePath()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                sshWorkspacePath = null
+            }
+        }
+    }
 
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -242,7 +265,17 @@ fun ChatScreen(
                                         append("Ready")
                                     }
                                     append(" · ")
-                                    append(container.workspace.name.ifBlank { "workspace" })
+                                    append(
+                                        if (settings.workspaceMode == "ssh") {
+                                            val path = sshWorkspacePath
+                                                ?: settings.sshRemoteDir.ifBlank { "home" }
+                                            settings.sshHost.takeIf { it.isNotBlank() }?.let {
+                                                "${settings.sshUser}@$it:$path"
+                                            } ?: "SSH: $path"
+                                        } else {
+                                            container.workspace.name.ifBlank { "workspace" }
+                                        },
+                                    )
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -613,7 +646,7 @@ private fun PromptBlock(text: String) {
 
 @Composable
 private fun AssistantMessage(item: ChatItem.Assistant, onRevealProgress: () -> Unit) {
-    var revealedCharacters by remember(item.id) {
+    var revealedCharacters by rememberSaveable(item.id) {
         mutableIntStateOf(if (item.animateIn) 0 else item.text.length)
     }
     LaunchedEffect(item.id, item.text, item.animateIn) {

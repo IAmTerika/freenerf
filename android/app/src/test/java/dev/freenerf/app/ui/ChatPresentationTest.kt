@@ -51,7 +51,7 @@ class ChatPresentationTest {
     }
 
     @Test
-    fun showsOnePlanBeforeStepsExistAndRemovesItAtCompletion() {
+    fun showsPlanOnlyWhenTaskWorkStartsAndRemovesItAtCompletion() {
         val request = ChatItem.User("user-1", "Inspect this project")
         val plan = TaskProgressUi(
             id = "task-1",
@@ -69,11 +69,23 @@ class ChatPresentationTest {
             ),
         )
 
-        val started = taskPlanItems(listOf(request), plan, runActive = true)
-        val updated = taskPlanItems(started, plan.copy(summary = "Reading files"), runActive = true)
-        val completed = taskPlanItems(updated, plan.copy(status = "completed"), runActive = true)
+        val beforeWork = taskPlanItems(listOf(request), plan, runActive = true)
+        val started = addTaskToolToPlan(
+            beforeWork,
+            plan,
+            ToolCard(
+                callId = "call-1",
+                name = "ssh_exec",
+                summary = "Run a command on the SSH host",
+                args = """{"command":"pwd"}""",
+                policy = "exec",
+            ),
+        )
+        val updatedTask = started.first.copy(summary = "Reading files")
+        val updated = taskPlanItems(started.second, updatedTask, runActive = true)
+        val completed = taskPlanItems(updated, updatedTask.copy(status = "completed"), runActive = true)
 
-        assertEquals(1, started.count { it is ChatItem.Plan })
+        assertTrue(beforeWork.none { it is ChatItem.Plan })
         assertEquals(1, updated.count { it is ChatItem.Plan })
         assertEquals("Reading files", (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.summary)
         assertEquals(
@@ -86,6 +98,10 @@ class ChatPresentationTest {
                 TaskActivityUi("error", "A command failed"),
             ),
             (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.activity,
+        )
+        assertEquals(
+            listOf("ssh_exec"),
+            (updated.single { it is ChatItem.Plan } as ChatItem.Plan).progress.toolCalls.map { it.name },
         )
         assertEquals(listOf(request), completed)
     }
@@ -135,6 +151,35 @@ class ChatPresentationTest {
         )
         assertEquals("Updated plan", refreshedFromNative.title)
         assertEquals(listOf(completedTool), refreshedFromNative.toolCalls)
+    }
+
+    @Test
+    fun preservesImmediatelyStartedToolWhenTaskMetadataArrivesLater() {
+        val tool = ToolCard(
+            callId = "call-1",
+            name = "ssh_exec",
+            summary = "Run a command on the SSH host",
+            args = """{"command":"pwd"}""",
+            policy = "exec",
+        )
+        val provisional = TaskProgressUi(
+            id = "pending-tool",
+            title = tool.summary,
+            status = "running",
+            summary = "",
+            progress = 0,
+            doneSteps = 0,
+            totalSteps = 0,
+            steps = emptyList(),
+            toolCalls = listOf(tool),
+        )
+        val actual = retainTaskTools(
+            provisional,
+            provisional.copy(id = "task-1", title = "Inspect host", toolCalls = emptyList()),
+        )
+
+        assertEquals("task-1", actual.id)
+        assertEquals(listOf(tool), actual.toolCalls)
     }
 
     @Test

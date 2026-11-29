@@ -75,6 +75,9 @@ loop, providers and shell execution.
   package/version and signing-certificate verified before the Android installer
   is opened. Android may ask the user to allow installs from FreeNerf; a
   downloaded update remains available and is offered again until installed.
+- **About**: displays the app icon, author credits, version and latest release
+  notes. Public repository ownership and contributor credits are fetched from
+  GitHub when the screen opens; links remain available if the request fails.
 
 ## Security
 
@@ -137,7 +140,10 @@ cd android && ./gradlew connectedDebugAndroidTest   # needs a device/emulator
   the workspace and returns to the chat. Shared storage needs All files access
   on Android 11+; the app-private folder is always available.
 - **SSH**: Settings → SSH stores host, port, user, remote directory and either a
-  password or a private key in the Keystore. The Rust runtime registers a
+  password or a private key in the Keystore. Use **Browse** to navigate remote
+  directories over SFTP and save the selected folder as the workspace. The chat
+  header displays the configured remote path, resolving it to an absolute path
+  when the SSH connection is available. The Rust runtime registers a
   remote executor at bridge setup, which adds `ssh_exec`, `ssh_read_file`,
   `ssh_write_file` and `ssh_list_files` to the agent's tool set. Calls are
   answered synchronously over JNI and still pass through the permission policy.

@@ -400,16 +400,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     policy = event.optString("policy"),
                 )
                 _state.update { state ->
-                    val task = state.task
-                    if (task == null) {
-                        state
-                    } else {
-                        val (updatedTask, updatedItems) = addTaskToolToPlan(state.items, task, card)
-                        state.copy(
-                            task = updatedTask,
-                            items = updatedItems,
-                        )
-                    }
+                    val task = state.task ?: TaskProgressUi(
+                        id = "pending-tool",
+                        title = card.summary.ifBlank {
+                            card.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                        },
+                        status = "running",
+                        summary = "",
+                        progress = 0,
+                        doneSteps = 0,
+                        totalSteps = 0,
+                        steps = emptyList(),
+                    )
+                    val (updatedTask, updatedItems) = addTaskToolToPlan(state.items, task, card)
+                    state.copy(task = updatedTask, items = updatedItems)
                 }
             }
 
@@ -667,7 +671,8 @@ internal fun taskPlanItems(
 ): List<ChatItem> =
     if (
         runActive &&
-        progress.status in ACTIVE_TASK_STATUSES
+        progress.status in ACTIVE_TASK_STATUSES &&
+        (progress.totalSteps > 0 || progress.steps.isNotEmpty() || progress.toolCalls.isNotEmpty())
     ) {
         upsertPlanItem(items, progress)
     } else {
@@ -687,7 +692,11 @@ internal fun retainTaskTools(
     previous: TaskProgressUi?,
     updated: TaskProgressUi,
 ): TaskProgressUi {
-    if (previous?.id != updated.id || previous.toolCalls.isEmpty()) return updated
+    if (
+        previous == null ||
+        previous.toolCalls.isEmpty() ||
+        (previous.id != updated.id && previous.id != "pending-tool")
+    ) return updated
     return updated.copy(
         toolCalls = previous.toolCalls.fold(updated.toolCalls, ::upsertTaskTool),
     )
@@ -699,7 +708,7 @@ internal fun addTaskToolToPlan(
     tool: ToolCard,
 ): Pair<TaskProgressUi, List<ChatItem>> {
     val updatedTask = task.copy(toolCalls = upsertTaskTool(task.toolCalls, tool))
-    return updatedTask to updatePlanProgress(items, updatedTask)
+    return updatedTask to taskPlanItems(items, updatedTask, runActive = true)
 }
 
 internal fun updatePlanProgress(
