@@ -28,6 +28,7 @@ data class AppSettings(
     val streaming: Boolean = true,
     val keepFreeLlmServerWarm: Boolean = false,
     val keepAliveIntervalMinutes: Int = 10,
+    val autoCheckForUpdates: Boolean = false,
     val permissionMode: String = "normal",
     val customPrompt: String = "",
     val imageModel: String = "gpt-image-1",

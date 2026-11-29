@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,11 +32,13 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
@@ -66,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.update.AppRelease
+import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
 import dev.freenerf.app.ui.theme.AppLayout
 import kotlinx.coroutines.launch
@@ -85,7 +90,7 @@ private enum class Section(val key: String, val label: String, val icon: ImageVe
 }
 
 @Composable
-fun RootScreen(container: AppContainer) {
+fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
     container.nativeError?.let { error ->
         NativeErrorScreen(error)
         return
@@ -103,6 +108,7 @@ fun RootScreen(container: AppContainer) {
     val settings by container.settings.collectAsStateWithLifecycle()
     val sessionState by sessions.state.collectAsStateWithLifecycle()
     val chatState by chat.state.collectAsStateWithLifecycle()
+    val updateState by updateManager.state.collectAsStateWithLifecycle()
     val pending by container.permissions.current.collectAsStateWithLifecycle()
     val stateHolder = rememberSaveableStateHolder()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -248,6 +254,7 @@ fun RootScreen(container: AppContainer) {
                                 )
                                 Section.Settings.key -> SettingsScreen(
                                     container = container,
+                                    updateManager = updateManager,
                                     onWorkspaceChanged = { section = Section.Chat.key },
                                     showNavigationDrawer = drawerNavigation,
                                     onOpenNavigation = { scope.launch { drawerState.open() } },
@@ -273,6 +280,55 @@ fun RootScreen(container: AppContainer) {
 
     pending?.let { approval ->
         ApprovalDialog(approval) { approved -> container.permissions.answer(approved) }
+    }
+
+    when {
+        updateState.error != null -> AlertDialog(
+            onDismissRequest = updateManager::dismissError,
+            title = { Text("Update problem") },
+            text = { Text(updateState.error.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = updateManager::dismissError) { Text("OK") }
+            },
+        )
+        updateState.downloading -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Downloading FreeNerf ${updateState.downloadingVersion.orEmpty()}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val percent = updateState.downloadPercent
+                    if (percent == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Downloading update…")
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "$percent% · ${formatBytes(updateState.downloadedBytes)} of " +
+                                formatBytes(updateState.totalBytes),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+        updateState.showPendingReminder && updateState.pendingInstallFile != null ->
+            PendingUpdateDialog(
+                version = updateState.pendingVersionName ?: "new version",
+                message = updateState.message,
+                onInstall = updateManager::installPendingUpdate,
+                onLater = updateManager::dismissPendingReminder,
+            )
+        updateState.availableRelease != null -> updateState.availableRelease?.let { release ->
+            ReleaseUpdateDialog(
+                release = release,
+                onUpdate = updateManager::startDownload,
+                onSkip = updateManager::skipAvailableUpdate,
+            )
+        }
     }
 
     if (showModelBrowser) {
@@ -381,6 +437,81 @@ fun RootScreen(container: AppContainer) {
             },
         )
     }
+}
+
+@Composable
+private fun ReleaseUpdateDialog(
+    release: AppRelease,
+    onUpdate: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("FreeNerf ${release.version} is available") },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(release.title, style = MaterialTheme.typography.titleSmall)
+                Text("What’s new", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    release.changelog,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "APK · ${formatBytes(release.apkSize)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onUpdate) { Text("Update") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("Skip") }
+        },
+    )
+}
+
+@Composable
+private fun PendingUpdateDialog(
+    version: String,
+    message: String?,
+    onInstall: () -> Unit,
+    onLater: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onLater,
+        title = { Text("Update ready to install") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("FreeNerf $version has been downloaded.")
+                Text(
+                    message ?: "Install it to finish updating FreeNerf.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onInstall) { Text("Install") }
+        },
+        dismissButton = {
+            TextButton(onClick = onLater) { Text("Later") }
+        },
+    )
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes < 1024L -> "$bytes B"
+    bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+    else -> "%.1f MB".format(bytes / (1024f * 1024f))
 }
 
 @Composable

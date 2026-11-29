@@ -17,12 +17,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val container = (application as FreeNerfApp).container
+        val app = application as FreeNerfApp
+        val container = app.container
+        app.updateManager.checkAutomaticallyIfEnabled(container.settings.value.autoCheckForUpdates)
         setContent {
             val settings by container.settings.collectAsStateWithLifecycle()
             FreeNerfTheme(settings = settings) {
                 Surface(Modifier.fillMaxSize()) {
-                    RootScreen(container)
+                    RootScreen(container, app.updateManager)
                 }
             }
         }
@@ -30,7 +32,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        val settings = (application as FreeNerfApp).container.settings.value
+        val app = application as FreeNerfApp
+        app.updateManager.onAppResumed()
+        val settings = app.container.settings.value
         if (settings.keepFreeLlmServerWarm) {
             FreeLlmKeepAliveService.setEnabled(
                 this,

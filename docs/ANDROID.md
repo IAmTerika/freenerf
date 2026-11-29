@@ -70,6 +70,11 @@ loop, providers and shell execution.
   configured `/models` endpoint every 10 minutes and shows an ongoing
   notification. Android power-saving modes can defer requests and Android may
   limit long-running background services; opening the app resumes the service.
+- **App updates**: Settings → General can opt in to checking the latest stable
+  GitHub release on app launch or check manually. Update APKs are SHA-256,
+  package/version and signing-certificate verified before the Android installer
+  is opened. Android may ask the user to allow installs from FreeNerf; a
+  downloaded update remains available and is offered again until installed.
 
 ## Security
 

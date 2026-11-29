@@ -112,6 +112,7 @@ import dev.freenerf.app.AppContainer
 import dev.freenerf.app.BuildConfig
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.storage.StorageAccess
+import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
 import dev.freenerf.app.ui.theme.parseHexColor
 import dev.freenerf.app.ui.theme.themeAccentColor
@@ -145,6 +146,7 @@ private val SETTINGS_CATEGORIES = listOf(
 @Composable
 fun SettingsScreen(
     container: AppContainer,
+    updateManager: UpdateManager,
     onWorkspaceChanged: () -> Unit,
     showNavigationDrawer: Boolean,
     onOpenNavigation: () -> Unit,
@@ -256,7 +258,7 @@ fun SettingsScreen(
                 } else {
                     stateHolder.SaveableStateProvider("settings-$destination") {
                         when (destination) {
-                            0 -> GeneralTab(settings, ::apply)
+                            0 -> GeneralTab(settings, updateManager, ::apply)
                             1 -> AppearanceTab(settings, ::apply)
                             2 -> ProvidersTab(container, settings, ::apply, ::notify)
                             3 -> ModelsTab(container, settings, ::apply, ::notify)
@@ -480,7 +482,12 @@ private fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
 // ----------------------------------------------------------------------
 
 @Composable
-private fun GeneralTab(settings: AppSettings, apply: (AppSettings, String?) -> Unit) {
+private fun GeneralTab(
+    settings: AppSettings,
+    updateManager: UpdateManager,
+    apply: (AppSettings, String?) -> Unit,
+) {
+    val updateState by updateManager.state.collectAsStateWithLifecycle()
     var temperature by remember(settings.temperature) { mutableFloatStateOf(settings.temperature) }
     var maxTokens by remember(settings.maxTokens) { mutableStateOf(settings.maxTokens.toString()) }
     var maxSteps by remember(settings.maxSteps) { mutableStateOf(settings.maxSteps.toString()) }
@@ -577,6 +584,47 @@ private fun GeneralTab(settings: AppSettings, apply: (AppSettings, String?) -> U
             InfoRow("Provider", AppSettings.PROVIDER_LABELS[settings.provider] ?: settings.provider)
             InfoRow("Model", settings.modelFor())
             InfoRow("Permission mode", AppSettings.permissionLabel(settings.permissionMode))
+        }
+
+        SettingCard("App updates") {
+            SwitchRow(
+                title = "Auto update",
+                description = "Check for the newest stable release when the app opens.",
+                checked = settings.autoCheckForUpdates,
+                onCheckedChange = {
+                    apply(settings.copy(autoCheckForUpdates = it), null)
+                },
+            )
+            HorizontalDivider()
+            OutlinedButton(
+                onClick = { updateManager.checkForUpdates() },
+                enabled = !updateState.checking && !updateState.downloading,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (updateState.checking) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.size(AppSpacing.small))
+                    Text("Checking for updates…")
+                } else {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.size(AppSpacing.small))
+                    Text("Check for update")
+                }
+            }
+            updateState.message?.let { message ->
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            updateState.error?.let { error ->
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }

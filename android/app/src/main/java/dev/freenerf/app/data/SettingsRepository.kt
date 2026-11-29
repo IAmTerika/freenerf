@@ -40,6 +40,10 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
                 KEY_KEEP_ALIVE_INTERVAL_MINUTES,
                 defaults.keepAliveIntervalMinutes,
             ).coerceIn(1, 60),
+            autoCheckForUpdates = prefs.getBoolean(
+                KEY_AUTO_CHECK_UPDATES,
+                defaults.autoCheckForUpdates,
+            ),
             permissionMode = prefs.getString(KEY_PERMISSION, defaults.permissionMode)
                 ?.takeIf { it in AppSettings.PERMISSION_MODES } ?: defaults.permissionMode,
             customPrompt = prefs.getString(KEY_PROMPT, defaults.customPrompt) ?: "",
@@ -84,6 +88,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
                 KEY_KEEP_ALIVE_INTERVAL_MINUTES,
                 settings.keepAliveIntervalMinutes.coerceIn(1, 60),
             )
+            .putBoolean(KEY_AUTO_CHECK_UPDATES, settings.autoCheckForUpdates)
             .putString(KEY_PERMISSION, settings.permissionMode)
             .putString(KEY_PROMPT, settings.customPrompt)
             .putString(KEY_IMAGE_MODEL, settings.imageModel)
@@ -145,6 +150,7 @@ class SettingsRepository(context: Context, private val secrets: SecretStore) {
         const val KEY_STREAMING = "streaming"
         const val KEY_KEEP_FREELLM_SERVER_WARM = "keep_freellm_server_warm"
         const val KEY_KEEP_ALIVE_INTERVAL_MINUTES = "keep_alive_interval_minutes"
+        const val KEY_AUTO_CHECK_UPDATES = "auto_check_for_updates"
         const val KEY_PERMISSION = "permission_mode"
         const val KEY_PROMPT = "custom_prompt"
         const val KEY_IMAGE_MODEL = "image_model"
