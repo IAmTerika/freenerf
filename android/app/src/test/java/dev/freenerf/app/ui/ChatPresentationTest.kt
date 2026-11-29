@@ -138,6 +138,43 @@ class ChatPresentationTest {
     }
 
     @Test
+    fun intermediateAssistantTurnsStayOutOfChatAndFinalReplyRemains() {
+        val request = ChatItem.User("user-1", "Inspect and fix the issue")
+        val firstPlaceholder = ChatItem.Assistant("assistant-1", "", streaming = true)
+        val secondPlaceholder = ChatItem.Assistant("assistant-2", "", streaming = true)
+
+        val afterFirst = completeAssistantTurn(
+            listOf(request, firstPlaceholder),
+            messageId = "assistant-1",
+            content = "I will inspect the project.",
+            suppress = true,
+        )
+        val afterSecond = completeAssistantTurn(
+            afterFirst + secondPlaceholder,
+            messageId = "assistant-2",
+            content = "Now I will run a tool.",
+            suppress = true,
+        )
+        val withFinalReply = completeAssistantTurn(
+            afterSecond,
+            messageId = "assistant-final",
+            content = "The issue is fixed and verified.",
+            suppress = false,
+        )
+
+        assertEquals(listOf(request), afterSecond)
+        val finalAnswer = ChatItem.Assistant(
+            "assistant-final",
+            "The issue is fixed and verified.",
+            streaming = false,
+        )
+        assertEquals(
+            listOf(request, finalAnswer),
+            withFinalReply,
+        )
+    }
+
+    @Test
     fun generatedPreviewsAreLimitedToExistingImagesInTheWorkspace() {
         val workspace = java.nio.file.Files.createTempDirectory("freenerf-preview-test").toFile()
         try {

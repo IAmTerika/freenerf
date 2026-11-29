@@ -523,6 +523,8 @@ impl Agent {
                 calls.extend(plain_calls);
             }
 
+            let is_intermediate =
+                !calls.is_empty() && !calls.iter().any(|call| call.name.trim() == "finish");
             let streamed = self.config.streaming && self.provider.capabilities().supports_streaming;
 
             if !content.is_empty() {
@@ -535,6 +537,7 @@ impl Agent {
                 self.emit(AgentEvent::AssistantMessageCompleted {
                     message_id: message_id.clone(),
                     content: content.clone(),
+                    is_intermediate,
                 });
             }
 

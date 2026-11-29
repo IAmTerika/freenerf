@@ -344,6 +344,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         when (event.optString("type")) {
             "assistant_message_started" -> {
                 val messageId = event.optString("message_id")
+                if (_state.value.busy) {
+                    clearBuffer()
+                    return
+                }
                 _state.update { state ->
                     if (state.items.any { it is ChatItem.Assistant && it.id == messageId }) {
                         state
@@ -357,6 +361,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             }
 
             "assistant_token" -> {
+                if (_state.value.busy) {
+                    clearBuffer()
+                    return
+                }
                 queueToken(event.optString("message_id"), event.optString("text"))
             }
 
@@ -369,37 +377,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 flushJob = null
                 flushTokens()
                 if (tokenMessageId == messageId) tokenMessageId = ""
+                val suppress = _state.value.busy && event.optBoolean("is_intermediate")
                 _state.update { state ->
-                    var found = false
-                    val items = state.items.map { item ->
-                        if (item is ChatItem.Assistant && item.id == messageId) {
-                            found = true
-                            item.copy(text = content, streaming = false)
-                        } else {
-                            item
-                        }
-                    }
-                    // An empty turn (a tool-only step or a cancelled reply) must
-                    // not leave an empty bubble behind: drop the placeholder so
-                    // the conversation only holds real text.
-                    val cleaned = if (content.isBlank()) {
-                        items.filterNot {
-                            it is ChatItem.Assistant && it.id == messageId && it.tools.isEmpty()
-                        }
-                    } else {
-                        items
-                    }
-                    when {
-                        content.isNotBlank() && found -> state.copy(items = cleaned)
-                        content.isNotBlank() -> state.copy(
-                            items = cleaned + ChatItem.Assistant(
-                                messageId,
-                                content,
-                                streaming = false,
-                            ),
-                        )
-                        else -> if (cleaned === items) state else state.copy(items = cleaned)
-                    }
+                    val items = completeAssistantTurn(
+                        state.items,
+                        messageId,
+                        content,
+                        suppress,
+                    )
+                    if (items === state.items) state else state.copy(items = items)
                 }
             }
 
@@ -608,6 +594,39 @@ internal fun upsertPlanItem(items: List<ChatItem>, progress: TaskProgressUi): Li
 
 internal fun withoutPlanItems(items: List<ChatItem>): List<ChatItem> =
     items.filterNot { it is ChatItem.Plan }
+
+internal fun completeAssistantTurn(
+    items: List<ChatItem>,
+    messageId: String,
+    content: String,
+    suppress: Boolean,
+): List<ChatItem> {
+    if (suppress) {
+        return items.filterNot { it is ChatItem.Assistant && it.id == messageId }
+    }
+
+    var found = false
+    val updated = items.map { item ->
+        if (item is ChatItem.Assistant && item.id == messageId) {
+            found = true
+            item.copy(text = content, streaming = false)
+        } else {
+            item
+        }
+    }
+    val cleaned = if (content.isBlank()) {
+        updated.filterNot {
+            it is ChatItem.Assistant && it.id == messageId && it.tools.isEmpty()
+        }
+    } else {
+        updated
+    }
+    return when {
+        content.isNotBlank() && found -> cleaned
+        content.isNotBlank() -> cleaned + ChatItem.Assistant(messageId, content, streaming = false)
+        else -> cleaned
+    }
+}
 
 internal fun taskPlanItems(
     items: List<ChatItem>,
