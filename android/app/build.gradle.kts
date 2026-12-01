@@ -61,8 +61,8 @@ android {
         applicationId = "dev.freenerf.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.4.2"
+        versionCode = 17
+        versionName = "1.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += rustAbis.split(",").map { it.trim() }

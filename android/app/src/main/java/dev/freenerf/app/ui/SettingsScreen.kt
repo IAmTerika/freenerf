@@ -173,7 +173,7 @@ private data class GitHubAboutInfo(
     val ownerProfileUrl: String,
     val ownerAvatarUrl: String,
     val contributors: List<GitHubContributor>,
-    val latestRelease: GitHubReleaseDetails,
+    val installedRelease: GitHubReleaseDetails,
 )
 
 private val SETTINGS_CATEGORIES = listOf(
@@ -316,7 +316,7 @@ fun SettingsScreen(
                                 apply = ::apply,
                             )
                             6 -> SshTab(container, settings, ::apply, ::notify)
-                            else -> AboutTab(container)
+                            else -> AboutTab(container, updateManager)
                         }
                     }
                 }
@@ -641,6 +641,26 @@ private fun GeneralTab(
                 },
             )
             HorizontalDivider()
+            updateState.availableRelease?.let { release ->
+                Text(
+                    "FreeNerf ${release.version} is available",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    release.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = updateManager::startDownload,
+                    enabled = !updateState.downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Download and install ${release.version}")
+                }
+                HorizontalDivider()
+            }
             OutlinedButton(
                 onClick = { updateManager.checkForUpdates() },
                 enabled = !updateState.checking && !updateState.downloading,
@@ -2041,13 +2061,17 @@ private fun SshTab(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun AboutTab(container: AppContainer) {
+private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var github by remember { mutableStateOf<GitHubAboutInfo?>(null) }
     var githubError by remember { mutableStateOf<String?>(null) }
+    val updateState by updateManager.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
+        if (updateState.availableRelease == null && !updateState.checking) {
+            updateManager.checkForUpdates()
+        }
         info = container.appInfo()
         try {
             github = fetchGitHubAboutInfo()
@@ -2102,11 +2126,38 @@ private fun AboutTab(container: AppContainer) {
             }
         }
 
-        SettingCard("Latest release") {
-            val release = github?.latestRelease
+        updateState.availableRelease?.let { release ->
+            SettingCard("Update available") {
+                Text(
+                    "${release.title} · ${release.tag}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    release.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = updateManager::startDownload,
+                    enabled = !updateState.downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Download and install ${release.version}")
+                }
+                TextButton(onClick = { uriHandler.openUri(release.releaseUrl) }) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("View update release")
+                }
+            }
+        }
+
+        SettingCard("Version changelog · ${BuildConfig.VERSION_NAME}") {
+            val release = github?.installedRelease
             if (release == null) {
                 Text(
-                    githubError ?: "Loading release notes…",
+                    githubError ?: "Loading installed version release notes…",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (githubError != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2125,7 +2176,7 @@ private fun AboutTab(container: AppContainer) {
                 TextButton(onClick = { uriHandler.openUri(release.url) }) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text("View release and full changelog")
+                    Text("View installed version release")
                 }
             }
         }
@@ -2286,7 +2337,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
         readGitHubArray("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/contributors?per_page=100")
     }
     val release = async(Dispatchers.IO) {
-        readGitHubObject("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/latest")
+        readGitHubObject(
+            "$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/tags/v${BuildConfig.VERSION_NAME}",
+        )
     }
 
     val repositoryJson = repository.await()
@@ -2327,7 +2380,7 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
             .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
             .orEmpty(),
         contributors = contributorList,
-        latestRelease = GitHubReleaseDetails(
+        installedRelease = GitHubReleaseDetails(
             tag = releaseJson.optString("tag_name"),
             title = releaseJson.optString("name").ifBlank { "FreeNerf release" },
             changelog = releaseJson.optString("body")
