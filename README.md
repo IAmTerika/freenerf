@@ -287,6 +287,9 @@ SSH session by itself; online coding requires a separately hosted, trusted
 agent gateway. Do not enter SSH credentials or API keys into the static
 preview.
 
+Hosted preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
+(published from the `gh-pages` branch).
+
 To preview it locally, serve the repository root with any static HTTP server
 (for example, `python -m http.server 8000`) and open `/material-you/`.
 
