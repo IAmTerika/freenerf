@@ -3,11 +3,7 @@ name: Deploy FreeNerf web preview
 on:
   push:
     branches:
-      - main
-    paths:
-      - ".github/workflows/deploy-pages.yml"
-      - "material-you/**"
-  workflow_dispatch:
+      - gh-pages
 
 permissions:
   contents: read
@@ -34,7 +30,7 @@ jobs:
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: material-you
+          path: .
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
