@@ -209,22 +209,137 @@
       <section class="screen screen--settings" id="screen-settings" aria-labelledby="settings-title" hidden>
         <header class="top-bar top-bar--settings" id="settings-bar">
           <div class="top-bar__row">
-            <h1 class="top-bar__title md-title-large" id="settings-title">Settings</h1>
-            <button class="md-icon-btn" id="settings-about" aria-label="About Freenerf">
-              <span class="ms" aria-hidden="true">info</span>
+            <button class="md-icon-btn settings-back" id="settings-back" aria-label="Back to settings menu" hidden>
+              <span class="ms" aria-hidden="true">arrow_back</span>
             </button>
+            <h1 class="top-bar__title md-title-large" id="settings-title">Settings</h1>
           </div>
-          <div class="md-tabs" role="tablist" aria-label="Settings sections">
-            <button class="md-tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true" data-tab="general">General</button>
-            <button class="md-tab" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1" data-tab="appearance">Appearance</button>
-            <button class="md-tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1" data-tab="about">About</button>
-          </div>
+          <p class="settings-bar__summary md-label-medium" id="settings-summary">Make FreeNerf work the way you do</p>
         </header>
 
         <div class="screen__scroll" id="settings-scroll">
           <div class="screen__inner settings-panels" id="settings-panels">
+            <section class="settings-home" id="settings-home">
+              <div class="settings-home__hero">
+                <span class="settings-home__hero-icon ms" aria-hidden="true">tune</span>
+                <div>
+                  <h2 class="md-title-large">Your AI workspace</h2>
+                  <p class="md-body-medium">Personalize FreeNerf and choose how it should work.</p>
+                  <span class="settings-home__status md-label-small"><span class="status-dot status-dot--offline"></span> Web preview · no agent connected</span>
+                </div>
+              </div>
+              <h2 class="settings-home__section md-label-large">Preferences</h2>
+              <div class="settings-category-list">
+                <button class="settings-category" type="button" data-category="general">
+                  <span class="settings-category__icon ms" aria-hidden="true">tune</span><span><strong>General</strong><small>Generation, custom instructions, updates</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="appearance">
+                  <span class="settings-category__icon ms" aria-hidden="true">palette</span><span><strong>Appearance</strong><small>Theme Studio, palette, contrast</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="providers">
+                  <span class="settings-category__icon ms" aria-hidden="true">cloud</span><span><strong>Providers</strong><small>Provider, API endpoint and key status</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="models">
+                  <span class="settings-category__icon ms" aria-hidden="true">search</span><span><strong>Models</strong><small>Model selection and catalog</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="permissions">
+                  <span class="settings-category__icon ms" aria-hidden="true">lock</span><span><strong>Permissions</strong><small>What the agent may do</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="workspace">
+                  <span class="settings-category__icon ms" aria-hidden="true">folder_open</span><span><strong>Workspace</strong><small>Project folder and boundaries</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="ssh">
+                  <span class="settings-category__icon ms" aria-hidden="true">terminal</span><span><strong>SSH</strong><small>Remote host and workspace setup</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+                <button class="settings-category" type="button" data-category="about">
+                  <span class="settings-category__icon ms" aria-hidden="true">info</span><span><strong>About</strong><small>Version, releases, contributors, privacy</small></span><span class="ms" aria-hidden="true">chevron_right</span>
+                </button>
+              </div>
+            </section>
+
             <!-- General -->
-            <section class="settings-panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general" data-panel="general">
+            <section class="settings-panel" id="panel-general" data-panel="general" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Generation</h2>
+                <label class="preview-field"><span>Temperature <output id="temperature-value">0.20</output></span><input id="temperature" type="range" min="0" max="2" step="0.05" value="0.2" /></label>
+                <div class="preview-field-row">
+                  <label class="preview-field"><span>Max tokens</span><input id="max-tokens" type="number" min="1" max="32768" value="4096" /></label>
+                  <label class="preview-field"><span>Max steps</span><input id="max-steps" type="number" min="1" max="100" value="25" /></label>
+                </div>
+                <label class="preview-field"><span>Extra system instructions</span><textarea id="custom-prompt" rows="4" placeholder="Add your own instructions…"></textarea></label>
+                <p class="settings-inline-note md-body-small">Draft only: held in this page's memory, not saved, sent to a model, or shared with other visitors. It disappears when this tab closes.</p>
+                <button class="md-filled-btn settings-save" type="button" id="save-general"><span class="ms" aria-hidden="true">check</span>Save in this tab</button>
+              </div>
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Behaviour</h2>
+                <label class="md-list-item md-list-item--two-line">
+                  <span class="md-list-item__text"><span class="md-list-item__headline md-body-large">Stream responses</span><span class="md-list-item__support md-body-medium">Preview preference only; there is no connected model.</span></span>
+                  <span class="md-switch"><input id="streaming" type="checkbox" checked /><span class="md-switch__track"></span></span>
+                </label>
+              </div>
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">App updates</h2>
+                <div class="settings-list-row"><span><strong>Auto update</strong><small>Android app updates are managed by the Android app.</small></span><span class="md-chip md-chip--assist">Android only</span></div>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">system_update</span>View latest release</a>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Privacy controls</h2>
+                <p class="settings-inline-note md-body-small">Clear this tab's temporary conversations and configuration drafts. Your appearance theme is kept.</p>
+                <button class="md-outlined-btn settings-save" type="button" id="clear-preview-data"><span class="ms" aria-hidden="true">delete_sweep</span>Clear drafts and chat</button>
+              </div>
+              <p class="settings-note md-body-medium">These controls are a local interface preview. They do not change a running agent. No preference other than the visual theme is persisted.</p>
+            </section>
+
+            <!-- Providers -->
+            <section class="settings-panel" id="panel-providers" data-panel="providers" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Provider</h2>
+                <label class="preview-field"><span>AI provider</span>
+                  <select id="provider-select">
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="freellmapi">FreeLLMAPI</option>
+                    <option value="openai-compatible">OpenAI-compatible</option>
+                  </select>
+                </label>
+                <p class="settings-inline-note md-body-small" id="provider-status">Selected for this tab only. No provider requests are made.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">API key</h2>
+                <div class="credential-warning"><span class="ms" aria-hidden="true">shield_lock</span><p class="md-body-medium">API keys are not accepted or stored by this public website. Android protects keys with the device's Android Keystore. A web version needs a private authenticated backend or a browser-specific secure design before it can safely use keys.</p></div>
+                <label class="preview-field"><span>API key</span><input type="password" value="" placeholder="Unavailable in web preview" disabled autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Never paste a key into chat, a URL, or browser storage. Nothing typed here is sent to GitHub or another provider.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Custom endpoint</h2>
+                <label class="preview-field"><span>Base URL (optional)</span><input id="provider-url" type="url" placeholder="https://api.example.com/v1" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Endpoint draft stays in this tab only and is not contacted or saved.</p>
+                <button class="md-outlined-btn settings-save" type="button" id="save-provider">Save draft in this tab</button>
+              </div>
+            </section>
+
+            <!-- Models -->
+            <section class="settings-panel" id="panel-models" data-panel="models" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Selected model</h2>
+                <label class="preview-field"><span>Model ID</span><input id="model-id" type="text" value="openai/gpt-4o-mini" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">Model selection is a local preview only. The live catalog requires a configured provider and agent runtime.</p>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">open_in_new</span>Configure models in Android</a>
+              </div>
+            </section>
+
+            <!-- Permissions -->
+            <section class="settings-panel" id="panel-permissions" data-panel="permissions" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Permission mode</h2>
+                <label class="preview-field"><span>Policy</span><select id="permission-mode"><option value="denied">DENIED · Read only</option><option value="normal" selected>NORMAL · Ask first</option><option value="full">FULL · Allow tools</option></select></label>
+                <div class="permission-description" id="permission-description">Reads run freely. Writes, shell, SSH, and network tools require approval.</div>
+              </div>
+              <div class="credential-warning"><span class="ms" aria-hidden="true">info</span><p class="md-body-medium">This policy is only a preview. No tools can run here, so no permission mode is enforced. In the Android app, policy is checked in the runtime at the tool-execution boundary.</p></div>
+            </section>
+
+            <!-- Workspace -->
+            <section class="settings-panel" id="panel-workspace" data-panel="workspace" hidden>
               <div class="settings-group">
                 <h2 class="settings-group__title md-label-large">Workspace</h2>
                 <div class="md-list-item md-list-item--two-line">
@@ -251,14 +366,36 @@
                   <a class="md-text-btn" href="https://github.com/IAmTerika/freenerf/releases/latest">Use the Android app</a>
                 </div>
               </div>
+              <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/blob/main/docs/WORKSPACES.md"><span class="ms" aria-hidden="true">description</span>Workspace documentation</a>
+            </section>
 
-              <div class="settings-note md-body-medium">
-                Do not enter SSH passwords, private keys, provider API keys, or other secrets into this static preview. No agent requests are sent from this page.
+            <!-- SSH -->
+            <section class="settings-panel" id="panel-ssh" data-panel="ssh" hidden>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Remote host</h2>
+                <label class="ssh-enabled-row"><span><strong>Use SSH workspace</strong><small>Expose remote file and command tools to the agent.</small></span><span class="md-switch"><input id="ssh-enabled" type="checkbox" disabled /><span class="md-switch__track"></span></span></label>
+                <div class="preview-field-row">
+                  <label class="preview-field"><span>Host</span><input id="ssh-host" type="text" placeholder="server.example.com" autocomplete="off" /></label>
+                  <label class="preview-field preview-field--port"><span>Port</span><input id="ssh-port" type="number" min="1" max="65535" value="22" /></label>
+                </div>
+                <label class="preview-field"><span>User</span><input id="ssh-user" type="text" placeholder="your-server-user" autocomplete="off" /></label>
+                <label class="preview-field"><span>Remote workspace directory</span><input id="ssh-directory" type="text" placeholder="/home/user/project" autocomplete="off" /></label>
+                <p class="settings-inline-note md-body-small">These non-secret fields are a draft held in this tab only. No SSH connection is made and no values are saved.</p>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">Authentication</h2>
+                <div class="credential-warning"><span class="ms" aria-hidden="true">key_off</span><p class="md-body-medium">This preview intentionally has no password, private-key, or passphrase input. FreeNerf Android stores SSH secrets using Android Keystore; a web client would need a secure, authenticated gateway before accepting credentials.</p></div>
+                <button class="md-filled-btn settings-save" type="button" disabled><span class="ms" aria-hidden="true">wifi_find</span>Test connection · unavailable</button>
+              </div>
+              <div class="settings-group settings-form">
+                <h2 class="settings-group__title md-label-large">SSH tools and access</h2>
+                <p class="settings-inline-note md-body-medium">When connected in the Android app, SSH provides remote command execution, file read/write, and directory listing. Commands remain subject to the selected permission policy. Never expose an SSH gateway directly to the public internet without authentication and access controls.</p>
+                <a class="md-outlined-btn settings-out-link" href="https://github.com/IAmTerika/freenerf/blob/main/docs/ANDROID.md"><span class="ms" aria-hidden="true">open_in_new</span>Android SSH setup</a>
               </div>
             </section>
 
             <!-- Appearance / Theme Studio -->
-            <section class="settings-panel" id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" data-panel="appearance" hidden>
+            <section class="settings-panel" id="panel-appearance" data-panel="appearance" hidden>
               <div class="settings-group">
                 <h2 class="settings-group__title md-label-large">Theme Studio</h2>
                 <div class="settings-row">
@@ -345,49 +482,42 @@
             </section>
 
             <!-- About -->
-            <section class="settings-panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" data-panel="about" hidden>
+            <section class="settings-panel" id="panel-about" data-panel="about" hidden>
               <div class="about-hero">
                 <img class="about-mark" src="assets/freenerf-mark.svg" alt="" />
-                <div>
-                  <h2 class="md-headline-small">FreeNerf</h2>
-                  <p class="md-body-medium">An open-source AI coding agent that plans work, uses project tools, verifies changes, and reports honestly.</p>
-                </div>
+                <h2 class="md-headline-small">FreeNerf</h2>
+                <span class="about-version md-label-medium" id="about-version">WEB PREVIEW</span>
+                <p class="md-body-medium" id="about-description">An autonomous, multi-provider AI coding agent that plans tasks, uses tools, and verifies its work across Android, Termux, Linux and macOS.</p>
               </div>
-              <div class="settings-group">
-                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf/releases/latest">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Latest release and changelog</span>
-                    <span class="md-list-item__support md-body-medium">View FreeNerf releases on GitHub</span>
-                  </span>
-                  <span class="ms" aria-hidden="true">open_in_new</span>
+              <div class="settings-group about-release">
+                <h2 class="settings-group__title md-label-large">Latest release</h2>
+                <p class="about-release__title md-title-medium" id="about-release-title">Loading release details…</p>
+                <p class="about-release__body md-body-medium" id="about-release-body"></p>
+                <a class="md-outlined-btn settings-out-link" id="about-release-link" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">download</span>View release and full changelog</a>
+              </div>
+              <div class="settings-group about-project">
+                <h2 class="settings-group__title md-label-large">Project on GitHub</h2>
+                <a class="about-profile" id="about-owner-link" href="https://github.com/IAmTerika">
+                  <img id="about-owner-avatar" src="https://github.com/IAmTerika.png?size=96" alt="" loading="lazy" />
+                  <span><strong id="about-owner-name">@IAmTerika</strong><small>Repository owner</small></span><span class="ms" aria-hidden="true">open_in_new</span>
                 </a>
-                <div class="md-divider"></div>
-                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/TerikaCoder">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Project author · TerikaCoder</span>
-                    <span class="md-list-item__support md-body-medium">Open the author's GitHub profile</span>
-                  </span>
-                  <span class="ms" aria-hidden="true">open_in_new</span>
+                <a class="about-profile" href="https://github.com/TerikaCoder">
+                  <img src="https://github.com/TerikaCoder.png?size=96" alt="" loading="lazy" />
+                  <span><strong>@TerikaCoder</strong><small>Project creator</small></span><span class="ms" aria-hidden="true">open_in_new</span>
                 </a>
-                <div class="md-divider"></div>
-                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf/graphs/contributors">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Community contributors</span>
-                    <span class="md-list-item__support md-body-medium">See contributors to the repository</span>
-                  </span>
-                  <span class="ms" aria-hidden="true">open_in_new</span>
-                </a>
-                <div class="md-divider"></div>
-                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf">
-                  <span class="md-list-item__text">
-                    <span class="md-list-item__headline md-body-large">Source repository</span>
-                    <span class="md-list-item__support md-body-medium">FreeNerf · open-source AI coding agent</span>
-                  </span>
-                  <span class="ms" aria-hidden="true">open_in_new</span>
-                </a>
+                <a class="md-outlined-btn settings-out-link" id="about-repo-link" href="https://github.com/IAmTerika/freenerf"><span class="ms" aria-hidden="true">code</span><span id="about-repo-label">Open FreeNerf repository</span></a>
+              </div>
+              <div class="settings-group about-contributors">
+                <div class="about-section-heading"><h2 class="settings-group__title md-label-large">Contributors</h2><span class="about-section-heading__actions"><span class="md-label-medium" id="about-contributor-count"></span><button class="md-icon-btn" type="button" id="about-retry" aria-label="Refresh GitHub project details"><span class="ms" aria-hidden="true">refresh</span></button></span></div>
+                <p class="about-loading md-body-small" id="about-contributors-status" aria-live="polite">Loading public contributor list…</p>
+                <div class="about-contributor-list" id="about-contributors"></div>
+              </div>
+              <div class="settings-group about-provider-list">
+                <h2 class="settings-group__title md-label-large">Supported providers</h2>
+                <div class="about-provider-chips"><span>OpenRouter</span><span>Google Gemini</span><span>FreeLLMAPI</span><span>OpenAI-compatible</span></div>
               </div>
               <div class="settings-note md-body-medium">
-                Web preview · Material Design 3 · built with contributions from TerikaCoder, IAmTerika, the community, and Copilot-assisted development.
+                <strong>Privacy:</strong> this public preview has no login or shared user database. Provider selection, custom instructions, SSH drafts, and chat stay in this tab's memory and are never saved or sent to a model. API keys and SSH secrets are not accepted here. Anyone with access to this same open tab can see its drafts, so do not use it on a shared device; use “Clear drafts and chat” before handing it over. The appearance theme is stored in this browser profile. GitHub About data is public repository metadata only.
               </div>
             </section>
           </div>

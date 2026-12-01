@@ -2,9 +2,8 @@ import { SEEDS, normalizeHex, applyScheme } from "./theme.js";
 
 /* ==========================================================================
    Freenerf — Material You shell behaviour
-   Screens, sessions, the composer demo, approval flow and the Theme Studio.
-   The UI is a faithful web rendering of the app shell; tool results in the
-   demo copy describe real outcomes, and every action here is local.
+   Screens, offline chat preview, Android-inspired settings and Theme Studio.
+   No agent tools or user credentials are connected to this static frontend.
    ========================================================================== */
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -68,7 +67,22 @@ const state = {
   screen: "home",
   filter: "all",
   query: "",
-  settingsTab: "general",
+  settingsCategory: null,
+  preferences: {
+    provider: "openrouter",
+    model: "openai/gpt-4o-mini",
+    temperature: 0.2,
+    maxTokens: 4096,
+    maxSteps: 25,
+    customPrompt: "",
+    baseUrl: "",
+    permission: "normal",
+    sshHost: "",
+    sshPort: "22",
+    sshUser: "",
+    sshDirectory: "",
+    streaming: true,
+  },
 };
 
 let activeId = null;
@@ -98,6 +112,10 @@ const amoledSwitch = $("#amoled-switch");
 const customHex = $("#custom-hex");
 const applyHexBtn = $("#apply-hex");
 const accentStatus = $("#accent-status");
+const settingsTitle = $("#settings-title");
+const settingsSummary = $("#settings-summary");
+const settingsBack = $("#settings-back");
+const settingsHome = $("#settings-home");
 const sessionMenu = $("#session-menu");
 const renameDialog = $("#rename-dialog");
 const renameForm = $("#rename-form");
@@ -561,6 +579,7 @@ function go(screen) {
     sessionsBar.classList.remove("is-collapsed");
   }
   if (screen === "chat") renderThread();
+  if (screen === "settings") showSettingsCategory();
 
   const current = $(`#screen-${screen}`);
   current.classList.remove("is-entering");
@@ -578,41 +597,308 @@ $$("[data-go]").forEach((button) => {
   button.addEventListener("click", () => go(button.dataset.go));
 });
 
-/* ---- Settings tabs ------------------------------------------------------ */
-const tabs = $$(".md-tab");
+/* ---- Settings navigation and private preview drafts ------------------- */
+const SETTINGS_CATEGORIES = {
+  general: ["General", "Generation, custom instructions, updates"],
+  appearance: ["Appearance", "Theme Studio, palette, contrast"],
+  providers: ["Providers", "Provider, API endpoint and key status"],
+  models: ["Models", "Model selection and catalog"],
+  permissions: ["Permissions", "What the agent may do"],
+  workspace: ["Workspace", "Folder, storage and imports"],
+  ssh: ["SSH", "Remote host and workspace setup"],
+  about: ["About", "Version, tools and privacy"],
+};
 
-function showTab(name) {
-  state.settingsTab = name;
-  tabs.forEach((tab) => {
-    const selected = tab.dataset.tab === name;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-  });
+function showSettingsCategory(name = null) {
+  if (name && !SETTINGS_CATEGORIES[name]) return;
+  state.settingsCategory = name;
+  settingsHome.hidden = Boolean(name);
   $$(".settings-panel").forEach((panel) => {
     panel.hidden = panel.dataset.panel !== name;
   });
+  settingsBack.hidden = !name;
+  settingsTitle.textContent = name ? SETTINGS_CATEGORIES[name][0] : "Settings";
+  settingsSummary.textContent = name
+    ? SETTINGS_CATEGORIES[name][1]
+    : "Make FreeNerf work the way you do";
+  $("#settings-scroll").scrollTop = 0;
+  if (name === "about") loadAbout();
 }
 
-tabs.forEach((tab) => {
-  tab.addEventListener("click", () => showTab(tab.dataset.tab));
-  tab.addEventListener("keydown", (event) => {
-    const index = tabs.indexOf(tab);
-    let next = null;
-    if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
-    if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
-    if (event.key === "Home") next = tabs[0];
-    if (event.key === "End") next = tabs[tabs.length - 1];
-    if (!next) return;
-    event.preventDefault();
-    showTab(next.dataset.tab);
-    next.focus();
-  });
+$$("[data-category]").forEach((button) => {
+  button.addEventListener("click", () => showSettingsCategory(button.dataset.category));
 });
 
-$("#settings-about").addEventListener("click", () => {
-  showTab("about");
-  $("#settings-scroll").scrollTo({ top: 0 });
+settingsBack.addEventListener("click", () => showSettingsCategory());
+
+const providerSelect = $("#provider-select");
+const providerStatus = $("#provider-status");
+const providerUrl = $("#provider-url");
+const modelInput = $("#model-id");
+const temperatureInput = $("#temperature");
+const temperatureValue = $("#temperature-value");
+const maxTokensInput = $("#max-tokens");
+const maxStepsInput = $("#max-steps");
+const customPromptInput = $("#custom-prompt");
+const permissionSelect = $("#permission-mode");
+const permissionDescription = $("#permission-description");
+const providerLabels = {
+  openrouter: "OpenRouter",
+  gemini: "Google Gemini",
+  freellmapi: "FreeLLMAPI",
+  "openai-compatible": "OpenAI-compatible",
+};
+const defaultModels = {
+  openrouter: "openai/gpt-4o-mini",
+  gemini: "gemini-2.5-flash",
+  freellmapi: "auto",
+  "openai-compatible": "gpt-4o-mini",
+};
+const permissionDescriptions = {
+  denied: "Read-only mode would refuse writes, shell, SSH, and network tools.",
+  normal: "Reads run freely. Writes, shell, SSH, and network tools require approval.",
+  full: "Full mode would allow tools without asking. Use only in trusted workspaces.",
+};
+
+function syncProviderDraft() {
+  const provider = state.preferences.provider;
+  providerStatus.textContent = `${providerLabels[provider]} selected in this tab. No provider requests are made.`;
+  modelInput.value = state.preferences.model;
+}
+
+providerSelect.addEventListener("change", () => {
+  state.preferences.provider = providerSelect.value;
+  state.preferences.model = defaultModels[providerSelect.value];
+  syncProviderDraft();
 });
+
+$("#save-provider").addEventListener("click", () => {
+  const endpoint = providerUrl.value.trim();
+  if (endpoint && !/^https?:\/\//i.test(endpoint)) {
+    providerUrl.setAttribute("aria-invalid", "true");
+    showSnackbar("Enter a full HTTP or HTTPS endpoint URL.");
+    return;
+  }
+  providerUrl.removeAttribute("aria-invalid");
+  state.preferences.baseUrl = endpoint;
+  showSnackbar("Provider draft kept in this tab only; it is not connected or saved.");
+});
+
+modelInput.addEventListener("input", () => {
+  state.preferences.model = modelInput.value;
+});
+
+temperatureInput.addEventListener("input", () => {
+  temperatureValue.value = Number(temperatureInput.value).toFixed(2);
+  state.preferences.temperature = Number(temperatureInput.value);
+});
+
+$("#save-general").addEventListener("click", () => {
+  const maxTokens = Number(maxTokensInput.value);
+  const maxSteps = Number(maxStepsInput.value);
+  if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32768) {
+    showSnackbar("Max tokens must be between 1 and 32768.");
+    maxTokensInput.focus();
+    return;
+  }
+  if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 100) {
+    showSnackbar("Max steps must be between 1 and 100.");
+    maxStepsInput.focus();
+    return;
+  }
+  state.preferences.maxTokens = maxTokens;
+  state.preferences.maxSteps = maxSteps;
+  state.preferences.customPrompt = customPromptInput.value;
+  state.preferences.streaming = $("#streaming").checked;
+  showSnackbar("Preview settings saved in this tab only; no agent is connected.");
+});
+
+$("#clear-preview-data").addEventListener("click", () => {
+  state.preferences = {
+    provider: "openrouter",
+    model: "openai/gpt-4o-mini",
+    temperature: 0.2,
+    maxTokens: 4096,
+    maxSteps: 25,
+    customPrompt: "",
+    baseUrl: "",
+    permission: "normal",
+    sshHost: "",
+    sshPort: "22",
+    sshUser: "",
+    sshDirectory: "",
+    streaming: true,
+  };
+  providerSelect.value = state.preferences.provider;
+  providerUrl.value = "";
+  modelInput.value = state.preferences.model;
+  temperatureInput.value = String(state.preferences.temperature);
+  temperatureValue.value = state.preferences.temperature.toFixed(2);
+  maxTokensInput.value = String(state.preferences.maxTokens);
+  maxStepsInput.value = String(state.preferences.maxSteps);
+  customPromptInput.value = "";
+  $("#streaming").checked = true;
+  permissionSelect.value = state.preferences.permission;
+  permissionDescription.textContent = permissionDescriptions[state.preferences.permission];
+  $("#ssh-host").value = "";
+  $("#ssh-port").value = "22";
+  $("#ssh-user").value = "";
+  $("#ssh-directory").value = "";
+  providerUrl.removeAttribute("aria-invalid");
+  sessions.splice(0);
+  activeId = null;
+  promptEl.value = "";
+  autosize();
+  syncProviderDraft();
+  updateChatHeader();
+  renderThread();
+  renderSessions();
+  showSnackbar("Cleared this tab's drafts and conversations. Theme kept.");
+});
+
+permissionSelect.addEventListener("change", () => {
+  state.preferences.permission = permissionSelect.value;
+  permissionDescription.textContent = permissionDescriptions[permissionSelect.value];
+});
+
+for (const [id, key] of [
+  ["ssh-host", "sshHost"],
+  ["ssh-port", "sshPort"],
+  ["ssh-user", "sshUser"],
+  ["ssh-directory", "sshDirectory"],
+]) {
+  $(`#${id}`).addEventListener("input", (event) => {
+    state.preferences[key] = event.currentTarget.value;
+  });
+}
+
+/* About only requests public repository metadata; no user settings are sent. */
+let aboutLoadPromise = null;
+let aboutDataLoaded = false;
+async function githubJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error(`GitHub returned HTTP ${response.status}.`);
+  return response.json();
+}
+
+function renderContributors(contributors) {
+  const list = $("#about-contributors");
+  list.replaceChildren();
+  const visible = contributors.filter((person) =>
+    typeof person.login === "string" && /^[A-Za-z0-9-]+$/.test(person.login),
+  );
+  $("#about-contributor-count").textContent = String(visible.length);
+  for (const person of visible) {
+    const row = document.createElement("a");
+    row.className = "about-contributor";
+    row.href = `https://github.com/${encodeURIComponent(person.login)}`;
+    row.target = "_blank";
+    row.rel = "noopener noreferrer";
+
+    const avatar = document.createElement("img");
+    if (typeof person.avatar_url === "string" && person.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
+      avatar.src = person.avatar_url;
+    }
+    avatar.alt = "";
+    avatar.loading = "lazy";
+
+    const details = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = `@${person.login}`;
+    const count = document.createElement("small");
+    count.textContent = `${Number(person.contributions) || 0} contributions`;
+    details.append(name, count);
+    const externalIcon = document.createElement("span");
+    externalIcon.className = "ms";
+    externalIcon.textContent = "open_in_new";
+    externalIcon.setAttribute("aria-hidden", "true");
+    row.append(avatar, details, externalIcon);
+    list.append(row);
+  }
+  $("#about-contributors-status").textContent = visible.length
+    ? "Public contributors listed by GitHub."
+    : "No public contributors were listed by GitHub.";
+}
+
+async function loadAbout(force = false) {
+  if (aboutDataLoaded && !force) return;
+  if (aboutLoadPromise && !force) return aboutLoadPromise;
+  const releaseTitle = $("#about-release-title");
+  const releaseBody = $("#about-release-body");
+  const contributorStatus = $("#about-contributors-status");
+  releaseTitle.textContent = "Loading release details…";
+  releaseBody.textContent = "";
+  contributorStatus.textContent = "Loading public contributor list…";
+  $("#about-retry").disabled = true;
+  aboutLoadPromise = Promise.allSettled([
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf"),
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf/releases/latest"),
+    githubJson("https://api.github.com/repos/IAmTerika/freenerf/contributors?per_page=100"),
+  ]).then(([repository, release, contributors]) => {
+    if (repository.status === "fulfilled") {
+      const repo = repository.value;
+      if (typeof repo.description === "string" && repo.description.trim()) {
+        $("#about-description").textContent = repo.description.trim();
+      }
+      if (typeof repo.full_name === "string") {
+        $("#about-repo-label").textContent = repo.full_name;
+      }
+      const owner = repo.owner;
+      if (owner && typeof owner.login === "string" && /^[A-Za-z0-9-]+$/.test(owner.login)) {
+        $("#about-owner-name").textContent = `@${owner.login}`;
+        $("#about-owner-link").href = `https://github.com/${encodeURIComponent(owner.login)}`;
+        if (typeof owner.avatar_url === "string" && owner.avatar_url.startsWith("https://avatars.githubusercontent.com/")) {
+          $("#about-owner-avatar").src = owner.avatar_url;
+        }
+      }
+    } else {
+      const error = repository.reason instanceof Error
+        ? repository.reason.message
+        : String(repository.reason);
+      $("#about-description").textContent = `Project description unavailable: ${error}`;
+    }
+
+    if (release.status === "fulfilled") {
+      const item = release.value;
+      const title = typeof item.name === "string" && item.name ? item.name : "FreeNerf release";
+      const tag = typeof item.tag_name === "string" ? item.tag_name : "";
+      releaseTitle.textContent = `${title}${tag ? ` · ${tag}` : ""}`;
+      releaseBody.textContent = typeof item.body === "string" && item.body.trim()
+        ? item.body.trim()
+        : "No changelog was provided for this release.";
+      if (typeof item.html_url === "string" && item.html_url.startsWith("https://github.com/IAmTerika/freenerf/")) {
+        $("#about-release-link").href = item.html_url;
+      }
+      $("#about-version").textContent = `WEB PREVIEW · ${tag || "LATEST"}`;
+    } else {
+      const error = release.reason instanceof Error
+        ? release.reason.message
+        : String(release.reason);
+      releaseTitle.textContent = `Release details unavailable: ${error}`;
+    }
+
+    if (contributors.status === "fulfilled" && Array.isArray(contributors.value)) {
+      renderContributors(contributors.value);
+    } else {
+      $("#about-contributors").replaceChildren();
+      $("#about-contributor-count").textContent = "—";
+      const error = contributors.reason instanceof Error
+        ? contributors.reason.message
+        : String(contributors.reason);
+      contributorStatus.textContent = `Could not load contributors: ${error}`;
+    }
+    aboutDataLoaded = true;
+  }).finally(() => {
+    aboutLoadPromise = null;
+    $("#about-retry").disabled = false;
+  });
+  return aboutLoadPromise;
+}
+
+$("#about-retry")?.addEventListener("click", () => loadAbout(true));
 
 /* ---- Composer ----------------------------------------------------------- */
 function autosize() {
@@ -780,6 +1066,9 @@ document.addEventListener("pointerdown", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeMenu();
+  if (event.key === "Escape" && state.screen === "settings" && state.settingsCategory) {
+    showSettingsCategory();
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
     go("chat");
@@ -792,7 +1081,7 @@ window.addEventListener("resize", closeMenu);
 /* ---- Ripple ------------------------------------------------------------- */
 document.addEventListener("pointerdown", (event) => {
   const target = event.target.closest(
-    ".md-filled-btn, .md-tonal-btn, .md-outlined-btn, .md-text-btn, .md-fab, .md-icon-btn, .md-chip, .md-nav-item, .md-nav-bar-item, .session-card__main, .suggestion, .md-segmented__item, .md-tab",
+    ".md-filled-btn, .md-tonal-btn, .md-outlined-btn, .md-text-btn, .md-fab, .md-icon-btn, .md-chip, .md-nav-item, .md-nav-bar-item, .session-card__main, .suggestion, .settings-category, .md-segmented__item",
   );
   if (!target || target.disabled) return;
 
@@ -811,7 +1100,8 @@ document.addEventListener("pointerdown", (event) => {
 /* ---- Start -------------------------------------------------------------- */
 renderSessions();
 applyTheme();
-showTab("general");
+showSettingsCategory();
+syncProviderDraft();
 updateChatHeader();
 autosize();
 
