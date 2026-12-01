@@ -80,9 +80,9 @@ loop, providers and shell execution.
   package/version and signing-certificate verified before the Android installer
   is opened. Android may ask the user to allow installs from FreeNerf; a
   downloaded update remains available and is offered again until installed.
-- **About**: displays the app icon, author credits, version and latest release
-  notes. Public repository ownership and contributor credits are fetched from
-  GitHub when the screen opens; links remain available if the request fails.
+- **About**: displays the app icon, author roles, version-specific release notes,
+  and browsable release histories for both the fork and original repository.
+  Public contributor bios and social links load when a GitHub profile is opened.
 
 ## Security
 

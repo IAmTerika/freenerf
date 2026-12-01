@@ -155,9 +155,16 @@ private data class SettingsCategory(
 
 private data class GitHubContributor(
     val login: String,
+    val displayName: String,
     val profileUrl: String,
     val avatarUrl: String,
     val contributions: Int,
+    val role: String,
+    val bio: String,
+    val websiteUrl: String,
+    val twitterUsername: String,
+    val profileLoaded: Boolean = false,
+    val profileError: String = "",
 )
 
 private data class GitHubReleaseDetails(
@@ -167,13 +174,20 @@ private data class GitHubReleaseDetails(
     val url: String,
 )
 
+private data class GitHubReleaseGroup(
+    val repository: String,
+    val releases: List<GitHubReleaseDetails>,
+    val error: String? = null,
+)
+
 private data class GitHubAboutInfo(
     val description: String,
+    val upstreamDescription: String,
     val owner: String,
-    val ownerProfileUrl: String,
     val ownerAvatarUrl: String,
     val contributors: List<GitHubContributor>,
     val installedRelease: GitHubReleaseDetails,
+    val releaseHistory: List<GitHubReleaseGroup>,
 )
 
 private val SETTINGS_CATEGORIES = listOf(
@@ -2065,8 +2079,52 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var github by remember { mutableStateOf<GitHubAboutInfo?>(null) }
     var githubError by remember { mutableStateOf<String?>(null) }
+    var selectedContributor by remember { mutableStateOf<GitHubContributor?>(null) }
+    var contributorProfiles by remember { mutableStateOf<Map<String, GitHubContributor>>(emptyMap()) }
+    var profileLoading by remember { mutableStateOf(false) }
+    var showReleaseHistory by remember { mutableStateOf(false) }
     val updateState by updateManager.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+
+    fun openContributor(contributor: GitHubContributor) {
+        selectedContributor = contributorProfiles[contributor.login] ?: contributor
+    }
+
+    LaunchedEffect(selectedContributor?.login) {
+        val contributor = selectedContributor ?: return@LaunchedEffect
+        if (contributor.profileLoaded) return@LaunchedEffect
+        profileLoading = true
+        try {
+            val profile = withContext(Dispatchers.IO) {
+                readGitHubObject("$GITHUB_API_ROOT/users/${contributor.login}")
+            }
+            val updated = contributor.copy(
+                displayName = profile.optString("name").trim().ifBlank { contributor.login },
+                avatarUrl = profile.optString("avatar_url").trim()
+                    .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+                    ?: contributor.avatarUrl,
+                bio = profile.optString("bio").trim(),
+                websiteUrl = validExternalUrl(profile.optString("blog").trim()).orEmpty(),
+                twitterUsername = profile.optString("twitter_username").trim()
+                    .takeIf { it.matches(Regex("[A-Za-z0-9_]{1,15}")) }
+                    .orEmpty(),
+                profileLoaded = true,
+            )
+            contributorProfiles = contributorProfiles + (updated.login to updated)
+            selectedContributor = updated
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            val updated = contributor.copy(
+                profileLoaded = true,
+                profileError = failure.message ?: "GitHub profile details could not be loaded.",
+            )
+            contributorProfiles = contributorProfiles + (updated.login to updated)
+            selectedContributor = updated
+        } finally {
+            profileLoading = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (updateState.availableRelease == null && !updateState.checking) {
@@ -2179,21 +2237,39 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                     Text("View installed version release")
                 }
             }
+            OutlinedButton(
+                onClick = { showReleaseHistory = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Code, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Browse all version changelogs")
+            }
         }
 
         SettingCard("Project on GitHub") {
             val contributorInfo = github
             GitHubProfileRow(
                 login = github?.owner ?: "IAmTerika",
-                detail = "Repository owner",
+                detail = "Fork owner and maintainer",
                 avatarUrl = github?.ownerAvatarUrl.orEmpty(),
-                onClick = { uriHandler.openUri(github?.ownerProfileUrl ?: GITHUB_OWNER_URL) },
+                onClick = {
+                    openContributor(
+                        contributorInfo?.contributors?.firstOrNull { it.login == "IAmTerika" }
+                            ?: emptyGitHubProfile("IAmTerika", "Fork owner and maintainer"),
+                    )
+                },
             )
             GitHubProfileRow(
                 login = "TerikaCoder",
-                detail = "Creator",
-                avatarUrl = "",
-                onClick = { uriHandler.openUri(GITHUB_AUTHOR_URL) },
+                detail = "Original FreeNerf creator",
+                avatarUrl = contributorInfo?.contributors?.firstOrNull { it.login == "TerikaCoder" }?.avatarUrl.orEmpty(),
+                onClick = {
+                    openContributor(
+                        contributorInfo?.contributors?.firstOrNull { it.login == "TerikaCoder" }
+                            ?: emptyGitHubProfile("TerikaCoder", "Original FreeNerf creator and upstream author"),
+                    )
+                },
             )
             TextButton(onClick = { uriHandler.openUri(GITHUB_REPOSITORY_URL) }) {
                 Icon(Icons.Filled.Code, contentDescription = null)
@@ -2205,7 +2281,7 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                 Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    contributorInfo?.let { "Contributors · ${it.contributors.size}" } ?: "Contributors",
+                    contributorInfo?.let { "Project contributors · ${it.contributors.size}" } ?: "Project contributors",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -2229,12 +2305,33 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                     items(contributorInfo.contributors, key = { it.login }) { contributor ->
                         GitHubProfileRow(
                             login = contributor.login,
-                            detail = "${contributor.contributions} contributions",
+                            detail = "${contributor.role} · ${contributor.contributions} contributions",
                             avatarUrl = contributor.avatarUrl,
-                            onClick = { uriHandler.openUri(contributor.profileUrl) },
+                            onClick = { openContributor(contributor) },
                         )
                     }
                 }
+            }
+            HorizontalDivider()
+            Text(
+                "Original project: TerikaCoder/freenerf",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                github?.upstreamDescription
+                    ?: "The original repository is preserved as the upstream project.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Development credit: TerikaCoder, IAmTerika, and GitHub Copilot (AI coding assistant).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { uriHandler.openUri(GITHUB_UPSTREAM_REPOSITORY_URL) }) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Open original repository")
             }
         }
 
@@ -2253,6 +2350,127 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    selectedContributor?.let { contributor ->
+        AlertDialog(
+            onDismissRequest = { selectedContributor = null },
+            title = {
+                Text(contributor.displayName.ifBlank { "@${contributor.login}" })
+            },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "@${contributor.login} · ${contributor.role}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        when {
+                            profileLoading -> "Loading public GitHub profile…"
+                            contributor.profileError.isNotBlank() -> contributor.profileError
+                            contributor.bio.isBlank() -> "No public GitHub bio is available."
+                            else -> contributor.bio
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (!profileLoading && contributor.websiteUrl.isNotBlank()) {
+                        TextButton(onClick = { uriHandler.openUri(contributor.websiteUrl) }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Website / blog")
+                        }
+                    }
+                    if (!profileLoading && contributor.twitterUsername.isNotBlank()) {
+                        TextButton(onClick = {
+                            uriHandler.openUri("https://x.com/${contributor.twitterUsername}")
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("X · @${contributor.twitterUsername}")
+                        }
+                    }
+                    if (!profileLoading && contributor.profileError.isBlank() &&
+                        contributor.websiteUrl.isBlank() && contributor.twitterUsername.isBlank()
+                    ) {
+                        Text(
+                            "No public website or social-media links are listed on this GitHub profile.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { uriHandler.openUri(contributor.profileUrl) }) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Open GitHub profile")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedContributor = null }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showReleaseHistory) {
+        AlertDialog(
+            onDismissRequest = { showReleaseHistory = false },
+            title = { Text("Release changelogs") },
+            text = {
+                val releaseGroups = github?.releaseHistory.orEmpty()
+                if (releaseGroups.isEmpty()) {
+                    Text(githubError ?: "Loading release history…")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(releaseGroups, key = { it.repository }) { group ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(group.repository, style = MaterialTheme.typography.titleSmall)
+                                if (group.error != null) {
+                                    Text(
+                                        "Could not load releases: ${group.error}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                } else if (group.releases.isEmpty()) {
+                                    Text(
+                                        "No public releases were found.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    group.releases.forEach { release ->
+                                        HorizontalDivider()
+                                        Text(
+                                            "${release.title} · ${release.tag}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            release.changelog,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        TextButton(onClick = { uriHandler.openUri(release.url) }) {
+                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                            Spacer(Modifier.size(8.dp))
+                                            Text("Open release")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReleaseHistory = false }) { Text("Close") }
+            },
+        )
     }
 }
 
@@ -2333,6 +2551,9 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
     val repository = async(Dispatchers.IO) {
         readGitHubObject("$GITHUB_API_ROOT/repos/IAmTerika/freenerf")
     }
+    val upstreamRepository = async(Dispatchers.IO) {
+        readGitHubObject("$GITHUB_API_ROOT/repos/TerikaCoder/freenerf")
+    }
     val contributors = async(Dispatchers.IO) {
         readGitHubArray("$GITHUB_API_ROOT/repos/IAmTerika/freenerf/contributors?per_page=100")
     }
@@ -2341,41 +2562,61 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
             "$GITHUB_API_ROOT/repos/IAmTerika/freenerf/releases/tags/v${BuildConfig.VERSION_NAME}",
         )
     }
+    val upstreamContributors = async(Dispatchers.IO) {
+        readGitHubArray("$GITHUB_API_ROOT/repos/TerikaCoder/freenerf/contributors?per_page=100")
+    }
+    val forkReleaseHistory = async(Dispatchers.IO) {
+        fetchGitHubReleaseGroup("IAmTerika/freenerf")
+    }
+    val upstreamReleaseHistory = async(Dispatchers.IO) {
+        fetchGitHubReleaseGroup("TerikaCoder/freenerf")
+    }
 
     val repositoryJson = repository.await()
+    val upstreamRepositoryJson = upstreamRepository.await()
     val owner = repositoryJson.optJSONObject("owner")
         ?: throw IOException("GitHub did not return repository owner details.")
     val contributorArray = contributors.await()
-    val contributorList = buildList {
-        for (index in 0 until contributorArray.length()) {
-            val item = contributorArray.optJSONObject(index) ?: continue
+    val upstreamContributorArray = upstreamContributors.await()
+    val contributorCounts = linkedMapOf<String, Int>()
+    val avatarUrls = linkedMapOf<String, String>()
+    listOf(contributorArray, upstreamContributorArray).forEach { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
             val login = item.optString("login").trim()
-            val profileUrl = item.optString("html_url").trim()
-            if (login.isNotEmpty() && profileUrl.startsWith("https://github.com/")) {
-                add(
-                    GitHubContributor(
-                        login = login,
-                        profileUrl = profileUrl,
-                        avatarUrl = item.optString("avatar_url").trim()
-                            .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
-                            .orEmpty(),
-                        contributions = item.optInt("contributions"),
-                    ),
-                )
-            }
+            if (!login.matches(Regex("[A-Za-z0-9-]+"))) continue
+            contributorCounts[login] = (contributorCounts[login] ?: 0) + item.optInt("contributions")
+            item.optString("avatar_url").trim()
+                .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
+                ?.let { avatarUrls.putIfAbsent(login, it) }
         }
     }
+    contributorCounts.putIfAbsent("IAmTerika", 0)
+    contributorCounts.putIfAbsent("TerikaCoder", 0)
+    val contributorList = contributorCounts.map { (login, contributionCount) ->
+        GitHubContributor(
+            login = login,
+            displayName = login,
+            profileUrl = "https://github.com/$login",
+            avatarUrl = avatarUrls[login].orEmpty(),
+            contributions = contributionCount,
+            role = aboutRole(login),
+            bio = "",
+            websiteUrl = "",
+            twitterUsername = "",
+        )
+    }
+
     val releaseJson = release.await()
     val releaseUrl = releaseJson.optString("html_url").trim()
-        .takeIf { it.startsWith("https://github.com/") }
+        .takeIf { it.startsWith("https://github.com/IAmTerika/freenerf/releases/") }
         ?: throw IOException("GitHub returned an invalid release link.")
 
     GitHubAboutInfo(
         description = repositoryJson.optString("description").trim(),
+        upstreamDescription = upstreamRepositoryJson.optString("description").trim()
+            .ifBlank { "Original FreeNerf project repository." },
         owner = owner.optString("login").ifBlank { "IAmTerika" },
-        ownerProfileUrl = owner.optString("html_url")
-            .takeIf { it.startsWith("https://github.com/") }
-            ?: GITHUB_OWNER_URL,
         ownerAvatarUrl = owner.optString("avatar_url").trim()
             .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
             .orEmpty(),
@@ -2388,7 +2629,74 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
                 .ifBlank { "No changelog was provided for this release." },
             url = releaseUrl,
         ),
+        releaseHistory = listOf(
+            forkReleaseHistory.await(),
+            upstreamReleaseHistory.await(),
+        ),
     )
+}
+
+private suspend fun fetchGitHubReleaseGroup(repository: String): GitHubReleaseGroup {
+    return try {
+        val releases = withContext(Dispatchers.IO) {
+            readGitHubArray("$GITHUB_API_ROOT/repos/$repository/releases?per_page=100")
+        }
+        val details = buildList {
+            for (index in 0 until releases.length()) {
+                val item = releases.optJSONObject(index) ?: continue
+                val url = item.optString("html_url").trim()
+                    .takeIf { it.startsWith("https://github.com/$repository/releases/") }
+                    ?: continue
+                add(
+                    GitHubReleaseDetails(
+                        tag = item.optString("tag_name").trim(),
+                        title = item.optString("name").trim().ifBlank { "FreeNerf release" },
+                        changelog = item.optString("body").trim()
+                            .ifBlank { "No changelog was provided for this release." },
+                        url = url,
+                    ),
+                )
+            }
+        }
+        GitHubReleaseGroup(repository = repository, releases = details)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        GitHubReleaseGroup(
+            repository = repository,
+            releases = emptyList(),
+            error = failure.message ?: "GitHub request failed.",
+        )
+    }
+}
+
+private fun aboutRole(login: String): String = when (login.lowercase()) {
+    "iamterika" -> "Fork owner and maintainer"
+    "terikacoder" -> "Original FreeNerf creator and upstream author"
+    else -> "FreeNerf contributor"
+}
+
+private fun emptyGitHubProfile(login: String, role: String) = GitHubContributor(
+    login = login,
+    displayName = login,
+    profileUrl = "https://github.com/$login",
+    avatarUrl = "",
+    contributions = 0,
+    role = role,
+    bio = "",
+    websiteUrl = "",
+    twitterUsername = "",
+)
+
+private fun validExternalUrl(value: String): String? {
+    if (value.isBlank()) return null
+    val normalized = if (value.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*"))) {
+        value
+    } else {
+        "https://$value"
+    }
+    val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return null
+    return normalized.takeIf { uri.scheme in setOf("https", "http") && !uri.host.isNullOrBlank() }
 }
 
 private fun readGitHubObject(url: String): JSONObject = JSONObject(readGitHubResponse(url))
@@ -2431,8 +2739,7 @@ private const val GITHUB_API_ROOT = "https://api.github.com"
 private const val GITHUB_TIMEOUT_MS = 8_000
 private const val GITHUB_RESPONSE_LIMIT = 256 * 1024
 private const val GITHUB_REPOSITORY_URL = "https://github.com/IAmTerika/freenerf"
-private const val GITHUB_OWNER_URL = "https://github.com/IAmTerika"
-private const val GITHUB_AUTHOR_URL = "https://github.com/TerikaCoder"
+private const val GITHUB_UPSTREAM_REPOSITORY_URL = "https://github.com/TerikaCoder/freenerf"
 private const val ABOUT_DESCRIPTION =
     "An autonomous, multi-provider AI coding agent that plans tasks, uses tools, " +
         "and verifies its work across Android, Termux, Linux and macOS."
