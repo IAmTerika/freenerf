@@ -62,156 +62,16 @@ function saveTheme() {
 let theme = loadTheme();
 let effectiveDark = false;
 
-/* ---- Demo data ---------------------------------------------------------- */
-function demoThread() {
-  return [
-    {
-      type: "prompt",
-      text: "The parser test fails on nested arrays. Find the cause and fix it, then run the suite.",
-    },
-    {
-      type: "agent",
-      text: "I'll reproduce the failure first, then read the parser around the array branch.",
-    },
-    {
-      type: "tool",
-      name: "run_tests",
-      status: "done",
-      duration: "4.2 s",
-      summary: "npm test -- parser.spec.ts · 1 failing: nested arrays keep the outer index",
-      detail:
-        "FAIL src/parser.spec.ts\n  nested arrays\n    ✗ keeps the inner index (3 ms)\n      expected [ [1, 2] ] but received [ [1] ]\n\n1 failing, 41 passing",
-    },
-    {
-      type: "tool",
-      name: "read_file",
-      status: "done",
-      duration: "0.3 s",
-      summary: "src/parser.ts · lines 41–96",
-      detail:
-        "41  function parseArray(input, i) {\n42    const value = []\n43    while (i < input.length) {\n44      value.push(parseValue(input, i))\n45    }\n46    return { value, i }\n47  }",
-    },
-    { type: "agent", text: "The array branch reuses the parent index:" },
-    {
-      type: "code",
-      code:
-        "// src/parser.ts · 68\nwhile (i < input.length) {\n  value.push(parseValue(input, i)); // i never advances\n}",
-    },
-    {
-      type: "tool",
-      name: "edit_file",
-      status: "done",
-      duration: "0.2 s",
-      summary: "src/parser.ts · 1 line changed, backup saved",
-      detail: "- value.push(parseValue(input, i))\n+ value.push(parseValue(input, i++))",
-    },
-    {
-      type: "tool",
-      name: "run_shell",
-      status: "waiting",
-      duration: "waiting",
-      summary: "git pull --rebase · waiting for approval",
-      detail: "git pull --rebase",
-      approvable: true,
-    },
-    { type: "status", tone: "running", text: "Verifying with the test suite…" },
-  ];
-}
-
-function shortThread(prompt, intro, tool, outcome) {
-  return [
-    { type: "prompt", text: prompt },
-    { type: "agent", text: intro },
-    tool,
-    { type: "status", tone: "done", text: outcome },
-  ];
-}
-
-let sessions = [
-  {
-    id: "s1",
-    title: "Fix the failing parser test",
-    time: "2m ago",
-    status: "open",
-    activity: "Responding",
-    messages: demoThread(),
-  },
-  {
-    id: "s2",
-    title: "Add rate limiting to the upload route",
-    time: "18m ago",
-    status: "open",
-    activity: "Completed",
-    messages: shortThread(
-      "Add rate limiting to the upload route.",
-      "I'll find the upload route and the middleware chain it uses.",
-      {
-        type: "tool",
-        name: "edit_file",
-        status: "done",
-        duration: "0.4 s",
-        summary: "src/routes/upload.ts · added a sliding-window limit",
-        detail: "+ const limit = rateLimit({ windowMs: 60_000, max: 12 })",
-      },
-      "Completed · 12 requests/minute enforced",
-    ),
-  },
-  {
-    id: "s3",
-    title: "Explain the project structure",
-    time: "3h ago",
-    status: "open",
-    activity: "Completed",
-    messages: [
-      { type: "prompt", text: "Explain the project structure." },
-      {
-        type: "agent",
-        text: "Three layers: the Python TUI in `src/freenerf/`, the Rust agent core in `native/`, and the Compose client in `android/`.",
-      },
-      {
-        type: "code",
-        code:
-          "src/freenerf/    Textual app, providers, tools\nnative/          Rust crates, agent loop, JNI\nandroid/         Compose UI, theme, storage\nscripts/         Toolchain + native builds",
-      },
-    ],
-  },
-  {
-    id: "s4",
-    title: "Write a README for this project",
-    time: "yesterday",
-    status: "closed",
-    messages: [
-      { type: "prompt", text: "Write a README for this project." },
-      {
-        type: "agent",
-        text: "I drafted the README from the actual sources: install, interface, slash commands, tasks and permissions.",
-      },
-    ],
-  },
-  {
-    id: "s5",
-    title: "Migrate the settings store to JSON",
-    time: "Nov 21",
-    status: "closed",
-    messages: [
-      { type: "prompt", text: "Migrate the settings store to JSON." },
-      {
-        type: "agent",
-        text: "The legacy config is imported once, then written as versioned JSON with the keys masked in every read path.",
-      },
-    ],
-  },
-];
+const sessions = [];
 
 const state = {
-  screen: "chat",
+  screen: "home",
   filter: "all",
   query: "",
-  running: false,
   settingsTab: "general",
 };
 
-let activeId = "s1";
+let activeId = null;
 
 /* ---- Element references ------------------------------------------------- */
 const chatTitle = $("#chat-title");
@@ -221,7 +81,6 @@ const chatScroll = $("#chat-scroll");
 const thread = $("#chat-thread");
 const promptEl = $("#prompt");
 const sendBtn = $("#send-btn");
-const stopBtn = $("#stop-btn");
 const chatMenuBtn = $("#chat-menu-btn");
 
 const sessionsBar = $("#sessions-bar");
@@ -239,18 +98,13 @@ const amoledSwitch = $("#amoled-switch");
 const customHex = $("#custom-hex");
 const applyHexBtn = $("#apply-hex");
 const accentStatus = $("#accent-status");
-const modelNote = $("#model-note");
-
 const sessionMenu = $("#session-menu");
-const approvalDialog = $("#approval-dialog");
 const renameDialog = $("#rename-dialog");
 const renameForm = $("#rename-form");
 const renameInput = $("#rename-input");
 const snackbar = $("#snackbar");
 
-let pendingTool = null;
 let renameTarget = null;
-let runToken = 0;
 let snackbarTimer = 0;
 
 const activeSession = () => sessions.find((session) => session.id === activeId) || null;
@@ -258,28 +112,18 @@ const activeSession = () => sessions.find((session) => session.id === activeId) 
 /* ---- Chat rendering ----------------------------------------------------- */
 const EMPTY_MARKUP = `
   <div class="empty-chat">
-    <div class="empty-chat__hero" aria-hidden="true"><span class="ms">forum</span></div>
-    <h2 class="md-headline-small">New session</h2>
-    <p class="md-body-medium">Describe the task. The agent reads, edits and runs tools inside your workspace.</p>
+    <div class="empty-chat__hero" aria-hidden="true"><span class="ms">cloud_off</span></div>
+    <h2 class="md-headline-small">No agent is connected</h2>
+    <p class="md-body-medium">This browser has no project workspace or AI runtime. You can try a message, but it will not be sent to a model or change any files.</p>
     <div class="suggestions">
-      <button class="suggestion" type="button" data-suggestion="Summarize this workspace">
-        <span class="ms" aria-hidden="true">notes</span>
-        <span class="suggestion__label">Summarize this workspace</span>
+      <button class="suggestion" type="button" data-go="settings">
+        <span class="ms" aria-hidden="true">lan</span>
+        <span class="suggestion__label">How to connect a remote agent</span>
         <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
       </button>
-      <button class="suggestion" type="button" data-suggestion="Find and fix a failing test">
-        <span class="ms" aria-hidden="true">task_alt</span>
-        <span class="suggestion__label">Find and fix a failing test</span>
-        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
-      </button>
-      <button class="suggestion" type="button" data-suggestion="Explain the project structure">
-        <span class="ms" aria-hidden="true">folder_open</span>
-        <span class="suggestion__label">Explain the project structure</span>
-        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
-      </button>
-      <button class="suggestion" type="button" data-suggestion="Write a README for this project">
-        <span class="ms" aria-hidden="true">description</span>
-        <span class="suggestion__label">Write a README for this project</span>
+      <button class="suggestion" type="button" data-external="https://github.com/IAmTerika/freenerf">
+        <span class="ms" aria-hidden="true">code</span>
+        <span class="suggestion__label">Explore the FreeNerf repository</span>
         <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
       </button>
     </div>
@@ -324,6 +168,14 @@ function renderMessage(message) {
     return pill;
   }
 
+  if (message.type === "notice") {
+    const notice = document.createElement("div");
+    notice.className = "connection-notice";
+    notice.setAttribute("role", "status");
+    notice.textContent = message.text;
+    return notice;
+  }
+
   if (message.type === "tool") return renderTool(message);
   return document.createElement("div");
 }
@@ -362,18 +214,7 @@ function renderTool(message) {
   body.hidden = !expanded;
   body.innerHTML = `
     <p class="tool-card__summary">${richText(message.summary || "")}</p>
-    ${message.detail ? `<pre class="tool-card__detail">${escapeHtml(message.detail)}</pre>` : ""}
-    ${message.approvable ? '<button class="tool-card__review" type="button">Review request</button>' : ""}`;
-
-  const review = body.querySelector(".tool-card__review");
-  if (review) {
-    review.addEventListener("click", (event) => {
-      event.stopPropagation();
-      pendingTool = message;
-      approvalDialog.returnValue = "";
-      approvalDialog.showModal();
-    });
-  }
+    ${message.detail ? `<pre class="tool-card__detail">${escapeHtml(message.detail)}</pre>` : ""}`;
 
   head.addEventListener("click", () => {
     const open = head.getAttribute("aria-expanded") === "true";
@@ -402,15 +243,10 @@ function renderThread() {
 
 function updateChatHeader() {
   const session = activeSession();
-  chatTitle.textContent = session ? session.title : "New session";
+  chatTitle.textContent = session ? session.title : "New chat";
   chatSub.textContent = session
-    ? `${session.activity || (session.status === "closed" ? "Closed" : "Ready")} · projects/api`
-    : "projects/api · workspace";
-}
-
-function pushMessage(session, message) {
-  session.messages.push(message);
-  if (session.id === activeId) renderThread();
+    ? `${session.activity || "Offline preview"} · no agent connected`
+    : "Agent not connected · browser preview";
 }
 
 /* ---- Sessions ----------------------------------------------------------- */
@@ -459,7 +295,7 @@ function renderSessions() {
   sessionsEmpty.hidden = filtered.length > 0;
   sessionsEmpty.textContent =
     sessions.length === 0
-      ? "No sessions yet. Describe a task in Chat to start one."
+      ? "No saved sessions. The web preview keeps conversations only until you leave the page."
       : "No sessions match this filter.";
 
   sessionsCount.textContent =
@@ -615,32 +451,6 @@ renameDialog.addEventListener("close", () => {
   renameTarget = null;
 });
 
-/* ---- Approval dialog ---------------------------------------------------- */
-approvalDialog.addEventListener("close", () => {
-  const answer = approvalDialog.returnValue;
-  if (!pendingTool || (answer !== "allow" && answer !== "deny")) {
-    pendingTool = null;
-    return;
-  }
-
-  const allowed = answer === "allow";
-  pendingTool.status = allowed ? "done" : "failed";
-  pendingTool.duration = allowed ? "0.7 s" : "denied";
-  pendingTool.summary = allowed
-    ? "git pull --rebase · already up to date"
-    : "git pull --rebase · denied in the approval dialog";
-  pendingTool.detail = allowed
-    ? "Current branch main is up to date.\nFast-forwarded 0 commits."
-    : "The command was not run. The agent will choose another approach.";
-  pendingTool.approvable = false;
-  pendingTool = null;
-
-  renderThread();
-  showSnackbar(
-    allowed ? "run_shell approved · command completed" : "Denied · the agent will try another approach",
-  );
-});
-
 /* ---- Theme Studio ------------------------------------------------------- */
 const seedLabel = (seed) => seed.charAt(0).toUpperCase() + seed.slice(1);
 
@@ -733,7 +543,7 @@ else systemTheme.addListener(onSystemTheme);
 
 /* ---- Navigation --------------------------------------------------------- */
 function go(screen) {
-  if (!["chat", "sessions", "settings"].includes(screen)) screen = "chat";
+  if (!["home", "chat", "sessions", "settings"].includes(screen)) screen = "home";
   state.screen = screen;
 
   $$(".screen").forEach((element) => {
@@ -810,18 +620,9 @@ function autosize() {
   promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
 }
 
-function syncComposer() {
-  sendBtn.hidden = state.running;
-  stopBtn.hidden = !state.running;
-}
-
 function send() {
   const value = promptEl.value.trim();
   if (!value) return;
-  if (state.running) {
-    showSnackbar("Wait for this run to finish, or stop it first.");
-    return;
-  }
 
   let session = activeSession();
   if (!session) {
@@ -837,105 +638,19 @@ function send() {
   if (session.status === "closed") session.status = "open";
 
   session.messages.push({ type: "prompt", text: value });
+  session.messages.push({
+    type: "notice",
+    text: "I can't answer or edit files here: no FreeNerf agent is connected, and this browser has no workspace. A secure remote gateway is required; browsers cannot connect to SSH directly. Your message was not sent to an AI model and no files were changed.",
+  });
+  session.activity = "Offline preview";
   promptEl.value = "";
   autosize();
+  updateChatHeader();
   renderThread();
   renderSessions();
-  simulate(session);
-}
-
-async function simulate(session) {
-  const token = ++runToken;
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-  state.running = true;
-  syncComposer();
-  session.activity = "Thinking";
-  if (session.id === activeId) updateChatHeader();
-
-  await wait(450);
-  if (token !== runToken) return;
-
-  pushMessage(session, {
-    type: "agent",
-    text: "I'll read the workspace and its checks before changing anything.",
-  });
-
-  await wait(650);
-  if (token !== runToken) return;
-
-  const read = {
-    type: "tool",
-    name: "read_file",
-    status: "running",
-    duration: "…",
-    summary: "Scanning projects/api",
-    detail: "",
-  };
-  pushMessage(session, read);
-
-  await wait(850);
-  if (token !== runToken) return;
-  read.status = "done";
-  read.duration = "0.4 s";
-  read.summary = "projects/api · 18 files, 3 packages";
-  read.detail = "projects/api\n  src/\n  tests/\n  package.json";
-  if (session.id === activeId) renderThread();
-
-  const tests = {
-    type: "tool",
-    name: "run_tests",
-    status: "running",
-    duration: "…",
-    summary: "npm test",
-    detail: "",
-  };
-  pushMessage(session, tests);
-
-  await wait(1100);
-  if (token !== runToken) return;
-  tests.status = "done";
-  tests.duration = "3.8 s";
-  tests.summary = "npm test · 42 passing, 0 failing";
-  tests.detail = "Test Suites: 6 passed, 6 total\nTests:       42 passed, 42 total\nTime:        3.8 s";
-  if (session.id === activeId) renderThread();
-
-  pushMessage(session, {
-    type: "agent",
-    text: "The workspace is healthy: 42 tests pass and nothing is left open. `src/parser.ts` keeps the index fix, and no files outside the workspace were touched.",
-  });
-  pushMessage(session, { type: "status", tone: "done", text: "Completed · verified with the test suite" });
-
-  session.activity = "Completed";
-  state.running = false;
-  syncComposer();
-  if (session.id === activeId) updateChatHeader();
-  showSnackbar("Task completed · 42 tests passed");
-}
-
-function stopRun() {
-  if (!state.running) return;
-  runToken += 1;
-  state.running = false;
-  const session = activeSession();
-  if (session) {
-    session.messages.forEach((message) => {
-      if (message.type === "tool" && message.status === "running") {
-        message.status = "failed";
-        message.duration = "cancelled";
-        message.summary = `${message.summary || "Tool call"} · cancelled`;
-      }
-    });
-    pushMessage(session, { type: "status", tone: "error", text: "Cancelled · you stopped the run" });
-    session.activity = "Cancelled";
-    if (session.id === activeId) updateChatHeader();
-  }
-  syncComposer();
-  showSnackbar("Run cancelled");
 }
 
 sendBtn.addEventListener("click", send);
-stopBtn.addEventListener("click", stopRun);
 promptEl.addEventListener("input", autosize);
 promptEl.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
@@ -945,15 +660,23 @@ promptEl.addEventListener("keydown", (event) => {
 });
 
 thread.addEventListener("click", (event) => {
-  const suggestion = event.target.closest("[data-suggestion]");
+  const suggestion = event.target.closest("[data-suggestion], [data-go], [data-external]");
   if (!suggestion) return;
+  if (suggestion.dataset.go) {
+    go(suggestion.dataset.go);
+    return;
+  }
+  if (suggestion.dataset.external) {
+    window.open(suggestion.dataset.external, "_blank", "noopener,noreferrer");
+    return;
+  }
   promptEl.value = suggestion.dataset.suggestion;
   autosize();
   promptEl.focus();
 });
 
 $("#attach-btn").addEventListener("click", () => {
-  showSnackbar("Attachments are imported through the workspace mirror.");
+  showSnackbar("File attachments are unavailable until a trusted remote agent is connected.");
 });
 
 chatMenuBtn.addEventListener("click", () => {
@@ -1015,26 +738,6 @@ chatScroll.addEventListener(
 sessionsScroll.addEventListener("scroll", closeMenu, { passive: true });
 chatScroll.addEventListener("scroll", closeMenu, { passive: true });
 $("#settings-scroll").addEventListener("scroll", closeMenu, { passive: true });
-
-/* ---- Providers / models / permissions ---------------------------------- */
-$$("[data-add-key]").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    showSnackbar(`${chip.dataset.addKey}: keys are entered once and kept in the Android Keystore.`);
-  });
-});
-
-$$('input[name="model"]').forEach((radio) => {
-  radio.addEventListener("change", () => {
-    modelNote.textContent = `Current model: ${radio.value}. The catalog loads live from the active provider.`;
-    showSnackbar(`Model set to ${radio.value}`);
-  });
-});
-
-$$('input[name="permission"]').forEach((radio) => {
-  radio.addEventListener("change", () => {
-    showSnackbar(`Permission mode set to ${radio.value}`);
-  });
-});
 
 /* ---- Snackbar ----------------------------------------------------------- */
 function hideSnackbar() {
@@ -1110,8 +813,7 @@ renderSessions();
 applyTheme();
 showTab("general");
 updateChatHeader();
-syncComposer();
 autosize();
 
 const initial = location.hash.replace("#", "");
-go(["chat", "sessions", "settings"].includes(initial) ? initial : "chat");
+go(["home", "chat", "sessions", "settings"].includes(initial) ? initial : "home");

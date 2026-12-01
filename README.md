@@ -278,6 +278,18 @@ HTTP multi-step tool-calling loop against a local fake server.
 
 See [docs/TESTING.md](docs/TESTING.md) for details.
 
+## Web preview
+
+[`material-you/`](material-you/) contains the FreeNerf web introduction and
+Material You interface preview. It is a static site: it does not connect to an
+AI provider, access a workspace, or run coding tools. A browser cannot open an
+SSH session by itself; online coding requires a separately hosted, trusted
+agent gateway. Do not enter SSH credentials or API keys into the static
+preview.
+
+To preview it locally, serve the repository root with any static HTTP server
+(for example, `python -m http.server 8000`) and open `/material-you/`.
+
 ## Android app
 
 A native Android client lives in [`android/`](android/) and the Rust agent
