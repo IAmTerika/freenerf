@@ -57,6 +57,9 @@ loop, providers and shell execution.
   Android has no `rg`.
 - **Sessions and tasks**: SQLite schema and legacy migrations are shared with the
   Rust implementation; session messages and tool activity are persisted.
+- **Background chat runs**: switching conversations does not cancel an active
+  agent run. Each request stays bound to its original session, and returning to
+  that conversation restores its live task progress.
 - **UI**: streaming chat with Markdown, copyable code blocks, generated-image
   previews for workspace-contained image outputs, task plans inserted and
   updated beside their originating request, inline workspace diffs, tool cards
