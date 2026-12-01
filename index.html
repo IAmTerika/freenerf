@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#F7FBF6" />
+  <meta name="description" content="Meet FreeNerf, an open-source AI coding agent that plans coding work, uses project tools, and verifies changes." />
+  <title>FreeNerf · AI coding agent</title>
+  <link rel="icon" href="assets/freenerf-mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300..700&family=Roboto+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300..500,0..1,-50..0&display=block"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="app">
+    <!-- Navigation rail: medium and larger windows -->
+    <nav class="nav-rail" aria-label="Primary">
+      <div class="nav-rail__brand" aria-hidden="true">
+        <img src="assets/freenerf-mark.svg" alt="" />
+      </div>
+      <button class="md-nav-item" data-screen="home" aria-current="page">
+        <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">home</span></span>
+        <span class="md-nav-item__label">Home</span>
+      </button>
+      <button class="md-nav-item" data-screen="chat">
+        <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">forum</span></span>
+        <span class="md-nav-item__label">Chat</span>
+      </button>
+      <button class="md-nav-item" data-screen="sessions">
+        <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">history</span></span>
+        <span class="md-nav-item__label">Sessions</span>
+      </button>
+      <button class="md-nav-item" data-screen="settings">
+        <span class="md-nav-item__indicator"><span class="ms" aria-hidden="true">tune</span></span>
+        <span class="md-nav-item__label">Settings</span>
+      </button>
+      <span class="nav-rail__spacer"></span>
+      <button class="md-icon-btn md-icon-btn--tonal" id="rail-theme" aria-label="Switch to dark theme">
+        <span class="ms" aria-hidden="true">dark_mode</span>
+      </button>
+    </nav>
+
+    <main class="main" id="main">
+      <!-- HOME -->
+      <section class="screen screen--home" id="screen-home" aria-labelledby="home-title">
+        <div class="screen__scroll home-scroll">
+          <div class="home__inner">
+            <header class="home-wordmark">
+              <img src="assets/freenerf-mark.svg" alt="" />
+              <span>FreeNerf</span>
+              <span class="md-chip md-chip--assist">Open source</span>
+            </header>
+
+            <section class="home-hero">
+              <div class="home-hero__copy">
+                <p class="home-eyebrow md-label-large"><span class="ms" aria-hidden="true">terminal</span> Your coding agent</p>
+                <h1 id="home-title">From a task to a tested change.</h1>
+                <p class="md-body-large">FreeNerf plans coding work, uses real project tools, checks its changes, and tells you what happened — with your workspace in control.</p>
+                <div class="home-hero__actions">
+                  <button class="md-filled-btn" data-go="chat"><span class="ms" aria-hidden="true">chat</span>Try chat preview</button>
+                  <a class="md-outlined-btn" href="https://github.com/IAmTerika/freenerf/releases/latest"><span class="ms" aria-hidden="true">download</span>Get the Android app</a>
+                </div>
+                <p class="home-hero__fineprint md-body-small">This static website does not run AI or online coding. Use the Android app or terminal for a working agent.</p>
+              </div>
+              <div class="home-preview" aria-label="FreeNerf agent capabilities">
+                <div class="home-preview__top">
+                  <span class="home-preview__icon ms" aria-hidden="true">bolt</span>
+                  <div><strong>FreeNerf agent</strong><span class="md-label-small">A clear loop from plan to verification</span></div>
+                </div>
+                <div class="home-preview__step"><span class="home-preview__number">1</span><span><strong>Understand</strong><small>Inspect the project and task</small></span><span class="ms" aria-hidden="true">search</span></div>
+                <div class="home-preview__step"><span class="home-preview__number">2</span><span><strong>Make changes</strong><small>Work within your chosen workspace</small></span><span class="ms" aria-hidden="true">edit</span></div>
+                <div class="home-preview__step"><span class="home-preview__number">3</span><span><strong>Verify</strong><small>Run checks and report the result</small></span><span class="ms" aria-hidden="true">fact_check</span></div>
+                <div class="home-preview__status"><span class="status-dot status-dot--offline" aria-hidden="true"></span> No agent connected to this preview</div>
+              </div>
+            </section>
+
+            <section class="home-features" aria-label="FreeNerf features">
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">checklist</span>
+                <h2 class="md-title-large">Work, not just chat</h2>
+                <p class="md-body-medium">Break tasks into steps, use coding tools, and verify outcomes instead of claiming work that was never done.</p>
+              </article>
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">folder_managed</span>
+                <h2 class="md-title-large">Your workspace, your boundary</h2>
+                <p class="md-body-medium">The agent works inside a project workspace you choose. Changes and tool activity stay visible and permission-controlled.</p>
+              </article>
+              <article class="home-feature md-card">
+                <span class="home-feature__icon ms" aria-hidden="true">devices</span>
+                <h2 class="md-title-large">Choose how to use it</h2>
+                <p class="md-body-medium">Run FreeNerf in the terminal or use the Android app. This web page introduces the project; it is not an agent runtime.</p>
+              </article>
+            </section>
+
+            <section class="home-connect">
+              <div>
+                <p class="home-eyebrow md-label-large"><span class="ms" aria-hidden="true">lan</span> Want to build online?</p>
+                <h2 class="md-headline-small">A browser needs a secure bridge to your project.</h2>
+                <p class="md-body-medium">A static website cannot open SSH connections or access your files, and this preview does not yet include a remote-gateway client. Online chat/build would require a separately hosted, trusted FreeNerf gateway plus an authenticated web integration. This preview does not collect SSH passwords or keys.</p>
+              </div>
+              <button class="md-tonal-btn" data-go="settings"><span class="ms" aria-hidden="true">settings</span>Connection details</button>
+            </section>
+
+            <footer class="home-footer">
+              <span class="md-body-small">FreeNerf · open-source AI coding agent</span>
+              <div>
+                <a href="https://github.com/IAmTerika/freenerf">GitHub repository</a>
+                <a href="https://github.com/IAmTerika/freenerf/releases/latest">Releases</a>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAT -->
+      <section class="screen screen--chat" id="screen-chat" aria-labelledby="chat-title">
+        <header class="top-bar" id="chat-bar">
+          <div class="top-bar__row">
+            <div class="top-bar__titles">
+              <h1 class="top-bar__title md-title-large" id="chat-title">New chat</h1>
+              <p class="top-bar__sub md-label-medium" id="chat-sub">
+                <span class="status-dot status-dot--offline" aria-hidden="true"></span>
+                <span id="chat-sub-text">Agent not connected · browser preview</span>
+              </p>
+            </div>
+            <button class="md-icon-btn" data-go="sessions" aria-label="Session history">
+              <span class="ms" aria-hidden="true">history</span>
+            </button>
+            <button class="md-icon-btn" id="chat-menu-btn" aria-label="Session actions" aria-haspopup="menu">
+              <span class="ms" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="chat-scroll" id="chat-scroll">
+          <div class="screen__inner chat-thread" id="chat-thread" aria-live="polite"></div>
+        </div>
+
+        <div class="composer">
+          <div class="composer__meta screen__inner">
+            <span class="md-label-small" id="usage">Offline preview · no model is connected</span>
+            <span class="md-label-small composer__mode">PREVIEW</span>
+          </div>
+          <div class="composer__inner screen__inner">
+            <div class="composer__field">
+              <button class="md-icon-btn" id="attach-btn" aria-label="Attach file">
+                <span class="ms" aria-hidden="true">attach_file</span>
+              </button>
+              <label class="sr-only" for="prompt">Describe a task</label>
+              <textarea id="prompt" rows="1" placeholder="Try a message…" autocomplete="off"></textarea>
+              <button class="md-fab md-fab--small" id="send-btn" aria-label="Send">
+                <span class="ms" aria-hidden="true">arrow_upward</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SESSIONS -->
+      <section class="screen screen--sessions" id="screen-sessions" aria-labelledby="sessions-title" hidden>
+        <header class="top-bar top-bar--large" id="sessions-bar">
+          <div class="top-bar__row">
+            <h1 class="top-bar__large" id="sessions-title">Sessions</h1>
+            <button class="md-icon-btn" id="search-toggle" aria-label="Search sessions" aria-expanded="false">
+              <span class="ms" aria-hidden="true">search</span>
+            </button>
+          </div>
+          <div class="sessions-search screen__inner" id="sessions-search" hidden>
+            <div class="md-field md-field--filled md-field--search">
+              <span class="ms md-field__leading" aria-hidden="true">search</span>
+              <input id="session-search" type="search" placeholder="Search sessions" aria-label="Search sessions" />
+            </div>
+          </div>
+          <div class="sessions-meta screen__inner">
+            <span class="md-label-large sessions-count" id="sessions-count">5 sessions</span>
+            <div class="md-chip-set" role="group" aria-label="Filter sessions">
+              <button class="md-chip md-chip--filter" data-filter="all" aria-pressed="true">
+                <span class="ms" aria-hidden="true">check</span>All
+              </button>
+              <button class="md-chip md-chip--filter" data-filter="open" aria-pressed="false">
+                <span class="ms" aria-hidden="true">progress_activity</span>Open
+              </button>
+              <button class="md-chip md-chip--filter" data-filter="closed" aria-pressed="false">
+                <span class="ms" aria-hidden="true">archive</span>Closed
+              </button>
+            </div>
+          </div>
+        </header>
+        <div class="screen__scroll" id="sessions-scroll">
+          <div class="screen__inner session-list" id="session-list"></div>
+          <p class="screen__inner sessions-empty md-body-medium" id="sessions-empty" hidden>
+            No sessions match this filter.
+          </p>
+        </div>
+        <button class="md-fab md-fab--extended screen__fab" id="new-session">
+          <span class="ms" aria-hidden="true">add</span>New session
+        </button>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="screen screen--settings" id="screen-settings" aria-labelledby="settings-title" hidden>
+        <header class="top-bar top-bar--settings" id="settings-bar">
+          <div class="top-bar__row">
+            <h1 class="top-bar__title md-title-large" id="settings-title">Settings</h1>
+            <button class="md-icon-btn" id="settings-about" aria-label="About Freenerf">
+              <span class="ms" aria-hidden="true">info</span>
+            </button>
+          </div>
+          <div class="md-tabs" role="tablist" aria-label="Settings sections">
+            <button class="md-tab" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="true" data-tab="general">General</button>
+            <button class="md-tab" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1" data-tab="appearance">Appearance</button>
+            <button class="md-tab" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1" data-tab="about">About</button>
+          </div>
+        </header>
+
+        <div class="screen__scroll" id="settings-scroll">
+          <div class="screen__inner settings-panels" id="settings-panels">
+            <!-- General -->
+            <section class="settings-panel" id="panel-general" role="tabpanel" aria-labelledby="tab-general" data-panel="general">
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Workspace</h2>
+                <div class="md-list-item md-list-item--two-line">
+                  <span class="md-list-item__icon ms" aria-hidden="true">folder_open</span>
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">Workspace</span>
+                    <span class="md-list-item__support md-body-medium">None · this browser has no project directory</span>
+                  </span>
+                  <span class="md-list-item__trailing md-label-large">Not available</span>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Online workspace setup</h2>
+                <div class="remote-setup">
+                  <span class="remote-setup__icon ms" aria-hidden="true">cloud_off</span>
+                  <div>
+                    <h3 class="md-title-medium">No remote agent is connected</h3>
+                    <p class="md-body-medium">This GitHub Pages site is static and has no remote-gateway integration. A browser cannot open SSH or safely run FreeNerf against a server by itself. Supporting online coding would require a trusted FreeNerf gateway beside your project and a separately implemented, authenticated HTTPS/WebSocket client.</p>
+                  </div>
+                </div>
+                <div class="remote-setup__actions">
+                  <a class="md-outlined-btn" href="https://github.com/IAmTerika/freenerf/blob/main/docs/ARCHITECTURE.md">FreeNerf runtime architecture <span class="ms" aria-hidden="true">open_in_new</span></a>
+                  <a class="md-text-btn" href="https://github.com/IAmTerika/freenerf/releases/latest">Use the Android app</a>
+                </div>
+              </div>
+
+              <div class="settings-note md-body-medium">
+                Do not enter SSH passwords, private keys, provider API keys, or other secrets into this static preview. No agent requests are sent from this page.
+              </div>
+            </section>
+
+            <!-- Appearance / Theme Studio -->
+            <section class="settings-panel" id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" data-panel="appearance" hidden>
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Theme Studio</h2>
+                <div class="settings-row">
+                  <span class="settings-row__label md-body-large">Theme mode</span>
+                  <div class="md-segmented" role="group" aria-label="Theme mode">
+                    <button class="md-segmented__item" data-mode="system" aria-pressed="true">System</button>
+                    <button class="md-segmented__item" data-mode="light" aria-pressed="false">Light</button>
+                    <button class="md-segmented__item" data-mode="dark" aria-pressed="false">Dark</button>
+                  </div>
+                </div>
+                <div class="md-divider"></div>
+                <div class="settings-row">
+                  <span class="settings-row__label md-body-large">Contrast</span>
+                  <div class="md-segmented" role="group" aria-label="Contrast level">
+                    <button class="md-segmented__item" data-contrast="standard" aria-pressed="true">Standard</button>
+                    <button class="md-segmented__item" data-contrast="medium" aria-pressed="false">Medium</button>
+                    <button class="md-segmented__item" data-contrast="high" aria-pressed="false">High</button>
+                  </div>
+                </div>
+                <div class="md-divider"></div>
+                <label class="md-list-item md-list-item--two-line">
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">AMOLED black</span>
+                    <span class="md-list-item__support md-body-medium">Pure black surfaces in the dark theme</span>
+                  </span>
+                  <span class="md-switch"><input type="checkbox" id="amoled-switch" /><span class="md-switch__track"></span></span>
+                </label>
+              </div>
+
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Accent seed</h2>
+                <div class="accent-block">
+                  <div class="accent-row" role="group" aria-label="Accent seed">
+                    <button class="accent-swatch" data-seed="verdant" style="--swatch:#2E7D4F" aria-label="Verdant" aria-pressed="true"></button>
+                    <button class="accent-swatch" data-seed="violet" style="--swatch:#6750A4" aria-label="Violet" aria-pressed="false"></button>
+                    <button class="accent-swatch" data-seed="ocean" style="--swatch:#00658F" aria-label="Ocean" aria-pressed="false"></button>
+                    <button class="accent-swatch" data-seed="amber" style="--swatch:#7A5900" aria-label="Amber" aria-pressed="false"></button>
+                    <button class="accent-swatch" data-seed="rose" style="--swatch:#984061" aria-label="Rose" aria-pressed="false"></button>
+                    <button class="accent-swatch" data-seed="graphite" style="--swatch:#46525C" aria-label="Graphite" aria-pressed="false"></button>
+                  </div>
+                  <div class="custom-accent">
+                    <label class="md-field md-field--outlined">
+                      <input id="custom-hex" type="text" placeholder=" " maxlength="7" spellcheck="false" autocomplete="off" />
+                      <span class="md-field__label">Custom accent · #RRGGBB</span>
+                    </label>
+                    <button class="md-outlined-btn" id="apply-hex">Apply</button>
+                  </div>
+                  <p class="settings-hint md-body-small" id="accent-status">
+                    Dynamic color derives every role from the seed — primary, secondary, tertiary, neutral and error.
+                  </p>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Palette</h2>
+                <div class="palette-grid" id="palette-grid">
+                  <div class="palette-swatch" style="background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)">primary</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container)">primary-container</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)">secondary-container</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-tertiary-container);color:var(--md-sys-color-on-tertiary-container)">tertiary-container</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-surface-container-high);color:var(--md-sys-color-on-surface)">surface-container-high</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant)">surface-container-highest</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)">error-container</div>
+                  <div class="palette-swatch" style="background:var(--md-sys-color-inverse-surface);color:var(--md-sys-color-inverse-on-surface)">inverse-surface</div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <h2 class="settings-group__title md-label-large">Type &amp; shape</h2>
+                <div class="type-specimen">
+                  <p class="md-headline-small">Headline small</p>
+                  <p class="md-title-large md-type-emphasized">Title large</p>
+                  <p class="md-body-large">Body large — the agent's answers render as document text, long enough to stay readable at a measured line length.</p>
+                  <p class="md-label-large">LABEL LARGE</p>
+                  <div class="shape-row" aria-hidden="true">
+                    <span class="shape-chip"></span>
+                    <span class="shape-chip shape-chip--medium"></span>
+                    <span class="shape-chip shape-chip--large"></span>
+                    <span class="shape-chip shape-chip--xl"></span>
+                    <span class="shape-chip shape-chip--full"></span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- About -->
+            <section class="settings-panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" data-panel="about" hidden>
+              <div class="about-hero">
+                <img class="about-mark" src="assets/freenerf-mark.svg" alt="" />
+                <div>
+                  <h2 class="md-headline-small">FreeNerf</h2>
+                  <p class="md-body-medium">An open-source AI coding agent that plans work, uses project tools, verifies changes, and reports honestly.</p>
+                </div>
+              </div>
+              <div class="settings-group">
+                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf/releases/latest">
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">Latest release and changelog</span>
+                    <span class="md-list-item__support md-body-medium">View FreeNerf releases on GitHub</span>
+                  </span>
+                  <span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+                <div class="md-divider"></div>
+                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/TerikaCoder">
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">Project author · TerikaCoder</span>
+                    <span class="md-list-item__support md-body-medium">Open the author's GitHub profile</span>
+                  </span>
+                  <span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+                <div class="md-divider"></div>
+                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf/graphs/contributors">
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">Community contributors</span>
+                    <span class="md-list-item__support md-body-medium">See contributors to the repository</span>
+                  </span>
+                  <span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+                <div class="md-divider"></div>
+                <a class="md-list-item md-list-item--two-line about-link" href="https://github.com/IAmTerika/freenerf">
+                  <span class="md-list-item__text">
+                    <span class="md-list-item__headline md-body-large">Source repository</span>
+                    <span class="md-list-item__support md-body-medium">FreeNerf · open-source AI coding agent</span>
+                  </span>
+                  <span class="ms" aria-hidden="true">open_in_new</span>
+                </a>
+              </div>
+              <div class="settings-note md-body-medium">
+                Web preview · Material Design 3 · built with contributions from TerikaCoder, IAmTerika, the community, and Copilot-assisted development.
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Navigation bar: compact windows -->
+    <nav class="bottom-bar" aria-label="Primary">
+      <button class="md-nav-bar-item" data-screen="home" aria-current="page">
+        <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">home</span></span>
+        <span class="md-nav-bar-item__label">Home</span>
+      </button>
+      <button class="md-nav-bar-item" data-screen="chat">
+        <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">forum</span></span>
+        <span class="md-nav-bar-item__label">Chat</span>
+      </button>
+      <button class="md-nav-bar-item" data-screen="sessions">
+        <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">history</span></span>
+        <span class="md-nav-bar-item__label">Sessions</span>
+      </button>
+      <button class="md-nav-bar-item" data-screen="settings">
+        <span class="md-nav-bar-item__indicator"><span class="ms" aria-hidden="true">tune</span></span>
+        <span class="md-nav-bar-item__label">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Rename dialog -->
+  <dialog id="rename-dialog" class="md-dialog" aria-labelledby="rename-title">
+    <form method="dialog" class="md-dialog__form" id="rename-form">
+      <h2 class="md-headline-small" id="rename-title">Rename session</h2>
+      <label class="md-field md-field--outlined md-dialog__field">
+        <input id="rename-input" type="text" placeholder=" " maxlength="80" autocomplete="off" />
+        <span class="md-field__label">Session title</span>
+      </label>
+      <div class="md-dialog__actions">
+        <button class="md-text-btn" value="cancel">Cancel</button>
+        <button class="md-filled-btn" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="md-menu" id="session-menu" role="menu" hidden></div>
+  <div class="md-snackbar" id="snackbar" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

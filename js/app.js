@@ -1,0 +1,819 @@
+import { SEEDS, normalizeHex, applyScheme } from "./theme.js";
+
+/* ==========================================================================
+   Freenerf — Material You shell behaviour
+   Screens, sessions, the composer demo, approval flow and the Theme Studio.
+   The UI is a faithful web rendering of the app shell; tool results in the
+   demo copy describe real outcomes, and every action here is local.
+   ========================================================================== */
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+
+const richText = (value = "") =>
+  escapeHtml(value)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+/* ---- Persisted theme ---------------------------------------------------- */
+const STORE_KEY = "freenerf.material-you.theme";
+const THEME_DEFAULTS = {
+  mode: "system",
+  seed: "verdant",
+  custom: "",
+  contrast: "standard",
+  amoled: false,
+};
+
+function loadTheme() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+    return {
+      mode: ["system", "light", "dark"].includes(raw.mode) ? raw.mode : THEME_DEFAULTS.mode,
+      seed: SEEDS[raw.seed] ? raw.seed : THEME_DEFAULTS.seed,
+      custom: normalizeHex(raw.custom) || "",
+      contrast: ["standard", "medium", "high"].includes(raw.contrast)
+        ? raw.contrast
+        : THEME_DEFAULTS.contrast,
+      amoled: Boolean(raw.amoled),
+    };
+  } catch {
+    return { ...THEME_DEFAULTS };
+  }
+}
+
+function saveTheme() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(theme));
+  } catch {
+    /* Storage can be unavailable in private windows; the theme still applies. */
+  }
+}
+
+let theme = loadTheme();
+let effectiveDark = false;
+
+const sessions = [];
+
+const state = {
+  screen: "home",
+  filter: "all",
+  query: "",
+  settingsTab: "general",
+};
+
+let activeId = null;
+
+/* ---- Element references ------------------------------------------------- */
+const chatTitle = $("#chat-title");
+const chatSub = $("#chat-sub-text");
+const chatBar = $("#chat-bar");
+const chatScroll = $("#chat-scroll");
+const thread = $("#chat-thread");
+const promptEl = $("#prompt");
+const sendBtn = $("#send-btn");
+const chatMenuBtn = $("#chat-menu-btn");
+
+const sessionsBar = $("#sessions-bar");
+const sessionsScroll = $("#sessions-scroll");
+const sessionList = $("#session-list");
+const sessionsCount = $("#sessions-count");
+const sessionsEmpty = $("#sessions-empty");
+const searchToggle = $("#search-toggle");
+const sessionsSearch = $("#sessions-search");
+const sessionSearch = $("#session-search");
+const newSessionBtn = $("#new-session");
+
+const railTheme = $("#rail-theme");
+const amoledSwitch = $("#amoled-switch");
+const customHex = $("#custom-hex");
+const applyHexBtn = $("#apply-hex");
+const accentStatus = $("#accent-status");
+const sessionMenu = $("#session-menu");
+const renameDialog = $("#rename-dialog");
+const renameForm = $("#rename-form");
+const renameInput = $("#rename-input");
+const snackbar = $("#snackbar");
+
+let renameTarget = null;
+let snackbarTimer = 0;
+
+const activeSession = () => sessions.find((session) => session.id === activeId) || null;
+
+/* ---- Chat rendering ----------------------------------------------------- */
+const EMPTY_MARKUP = `
+  <div class="empty-chat">
+    <div class="empty-chat__hero" aria-hidden="true"><span class="ms">cloud_off</span></div>
+    <h2 class="md-headline-small">No agent is connected</h2>
+    <p class="md-body-medium">This browser has no project workspace or AI runtime. You can try a message, but it will not be sent to a model or change any files.</p>
+    <div class="suggestions">
+      <button class="suggestion" type="button" data-go="settings">
+        <span class="ms" aria-hidden="true">lan</span>
+        <span class="suggestion__label">How to connect a remote agent</span>
+        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+      <button class="suggestion" type="button" data-external="https://github.com/IAmTerika/freenerf">
+        <span class="ms" aria-hidden="true">code</span>
+        <span class="suggestion__label">Explore the FreeNerf repository</span>
+        <span class="ms suggestion__arrow" aria-hidden="true">arrow_forward</span>
+      </button>
+    </div>
+  </div>`;
+
+function renderMessage(message) {
+  if (message.type === "prompt") {
+    const block = document.createElement("div");
+    block.className = "prompt-block";
+    block.innerHTML = `<span class="prompt-block__label">PROMPT</span><p>${richText(message.text)}</p>`;
+    return block;
+  }
+
+  if (message.type === "agent") {
+    const text = document.createElement("div");
+    text.className = "agent-text";
+    text.innerHTML = richText(message.text);
+    return text;
+  }
+
+  if (message.type === "code") {
+    const pre = document.createElement("pre");
+    pre.className = "code-block";
+    const code = document.createElement("code");
+    code.textContent = message.code;
+    pre.append(code);
+    return pre;
+  }
+
+  if (message.type === "status") {
+    const pill = document.createElement("div");
+    pill.className = "status-pill";
+    if (message.tone === "done") pill.classList.add("status-pill--done");
+    if (message.tone === "error") pill.classList.add("status-pill--error");
+    const marker =
+      message.tone === "running"
+        ? '<span class="spinner" aria-hidden="true"></span>'
+        : `<span class="ms" aria-hidden="true">${
+            message.tone === "done" ? "check" : message.tone === "error" ? "error" : "sync"
+          }</span>`;
+    pill.innerHTML = `${marker}<span>${escapeHtml(message.text)}</span>`;
+    return pill;
+  }
+
+  if (message.type === "notice") {
+    const notice = document.createElement("div");
+    notice.className = "connection-notice";
+    notice.setAttribute("role", "status");
+    notice.textContent = message.text;
+    return notice;
+  }
+
+  if (message.type === "tool") return renderTool(message);
+  return document.createElement("div");
+}
+
+function renderTool(message) {
+  const card = document.createElement("article");
+  card.className = `tool-card tool-card--${message.status}`;
+
+  const head = document.createElement("button");
+  head.type = "button";
+  head.className = "tool-card__head";
+  const expanded = message.status === "waiting";
+  head.setAttribute("aria-expanded", String(expanded));
+
+  const tile =
+    message.status === "running"
+      ? '<span class="spinner" aria-hidden="true"></span>'
+      : `<span class="ms" aria-hidden="true">${
+          message.status === "done"
+            ? "check"
+            : message.status === "failed"
+              ? "error"
+              : message.status === "waiting"
+                ? "schedule"
+                : "sync"
+        }</span>`;
+
+  head.innerHTML = `
+    <span class="tool-card__tile">${tile}</span>
+    <span class="tool-card__name">${escapeHtml(message.name)}</span>
+    <span class="tool-card__time">${escapeHtml(message.duration || "")}</span>
+    <span class="ms tool-card__chevron" aria-hidden="true">expand_more</span>`;
+
+  const body = document.createElement("div");
+  body.className = "tool-card__body";
+  body.hidden = !expanded;
+  body.innerHTML = `
+    <p class="tool-card__summary">${richText(message.summary || "")}</p>
+    ${message.detail ? `<pre class="tool-card__detail">${escapeHtml(message.detail)}</pre>` : ""}`;
+
+  head.addEventListener("click", () => {
+    const open = head.getAttribute("aria-expanded") === "true";
+    head.setAttribute("aria-expanded", String(!open));
+    body.hidden = open;
+  });
+
+  card.append(head, body);
+  return card;
+}
+
+function renderThread() {
+  const session = activeSession();
+  thread.innerHTML = "";
+
+  if (!session || session.messages.length === 0) {
+    thread.classList.add("is-empty");
+    thread.innerHTML = EMPTY_MARKUP;
+    return;
+  }
+
+  thread.classList.remove("is-empty");
+  session.messages.forEach((message) => thread.append(renderMessage(message)));
+  chatScroll.scrollTop = chatScroll.scrollHeight;
+}
+
+function updateChatHeader() {
+  const session = activeSession();
+  chatTitle.textContent = session ? session.title : "New chat";
+  chatSub.textContent = session
+    ? `${session.activity || "Offline preview"} · no agent connected`
+    : "Agent not connected · browser preview";
+}
+
+/* ---- Sessions ----------------------------------------------------------- */
+function renderSessions() {
+  const query = state.query.trim().toLowerCase();
+  const filtered = sessions.filter((session) => {
+    const statusMatches = state.filter === "all" || session.status === state.filter;
+    const queryMatches = !query || session.title.toLowerCase().includes(query);
+    return statusMatches && queryMatches;
+  });
+
+  sessionList.innerHTML = "";
+
+  filtered.forEach((session) => {
+    const card = document.createElement("div");
+    card.className = "session-card";
+
+    const main = document.createElement("button");
+    main.type = "button";
+    main.className = "session-card__main";
+    main.setAttribute("aria-label", `Open session: ${session.title}`);
+    main.innerHTML = `
+      <span class="session-card__tile"><span class="ms" aria-hidden="true">forum</span></span>
+      <span class="session-card__text">
+        <span class="session-card__title">${escapeHtml(session.title)}</span>
+        <span class="session-card__sub${session.status === "closed" ? " is-closed" : ""}">
+          ${session.status === "closed" ? "Closed · " : ""}${escapeHtml(session.time)}${
+            session.id === activeId ? " · Active" : ""
+          }
+        </span>
+      </span>`;
+    main.addEventListener("click", () => openSession(session.id));
+
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "md-icon-btn session-card__more";
+    more.setAttribute("aria-label", `Actions for ${session.title}`);
+    more.setAttribute("aria-haspopup", "menu");
+    more.innerHTML = '<span class="ms" aria-hidden="true">more_vert</span>';
+    more.addEventListener("click", () => openSessionMenu(more, session));
+
+    card.append(main, more);
+    sessionList.append(card);
+  });
+
+  sessionsEmpty.hidden = filtered.length > 0;
+  sessionsEmpty.textContent =
+    sessions.length === 0
+      ? "No saved sessions. The web preview keeps conversations only until you leave the page."
+      : "No sessions match this filter.";
+
+  sessionsCount.textContent =
+    state.filter === "all" && !query
+      ? `${sessions.length} session${sessions.length === 1 ? "" : "s"}`
+      : `${filtered.length} of ${sessions.length} sessions`;
+}
+
+function openSession(id) {
+  activeId = id;
+  updateChatHeader();
+  renderSessions();
+  go("chat");
+}
+
+function newSession() {
+  const session = {
+    id: `s-${Date.now()}`,
+    title: "New session",
+    time: "now",
+    status: "open",
+    activity: "",
+    messages: [],
+  };
+  sessions.unshift(session);
+  activeId = session.id;
+  updateChatHeader();
+  renderSessions();
+  go("chat");
+  renderThread();
+  promptEl.focus();
+}
+
+/* ---- Session menu ------------------------------------------------------- */
+let menuAnchor = null;
+
+function closeMenu() {
+  if (sessionMenu.hidden) return;
+  sessionMenu.hidden = true;
+  sessionMenu.innerHTML = "";
+  if (menuAnchor) menuAnchor.setAttribute("aria-expanded", "false");
+  menuAnchor = null;
+}
+
+function menuItem(icon, label, options = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "md-menu__item";
+  if (options.danger) button.classList.add("md-menu__item--danger");
+  button.setAttribute("role", "menuitem");
+  button.innerHTML = `<span class="ms" aria-hidden="true">${icon}</span>${escapeHtml(label)}`;
+  button.addEventListener("click", options.onSelect);
+  return button;
+}
+
+function openSessionMenu(anchor, session) {
+  closeMenu();
+  menuAnchor = anchor;
+  sessionMenu.innerHTML = "";
+  sessionMenu.append(
+    menuItem("edit", "Rename session", { onSelect: () => openRename(session) }),
+    menuItem(
+      session.status === "closed" ? "unarchive" : "archive",
+      session.status === "closed" ? "Reopen session" : "Close session",
+      {
+        onSelect: () => {
+          session.status = session.status === "closed" ? "open" : "closed";
+          closeMenu();
+          renderSessions();
+          updateChatHeader();
+          showSnackbar(
+            session.status === "closed"
+              ? "Session closed. It stays in history."
+              : "Session reopened.",
+          );
+        },
+      },
+    ),
+  );
+
+  const divider = document.createElement("div");
+  divider.className = "md-menu__divider";
+  sessionMenu.append(
+    divider,
+    menuItem("delete", "Delete session", {
+      danger: true,
+      onSelect: () => {
+        closeMenu();
+        deleteSession(session);
+      },
+    }),
+  );
+
+  sessionMenu.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const width = sessionMenu.offsetWidth;
+  const height = sessionMenu.offsetHeight;
+  const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width));
+  let top = rect.bottom + 4;
+  if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+  sessionMenu.style.left = `${left}px`;
+  sessionMenu.style.top = `${top}px`;
+  menuAnchor = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+
+  const first = sessionMenu.querySelector(".md-menu__item");
+  if (first) first.focus({ preventScroll: true });
+}
+
+function deleteSession(session) {
+  const index = sessions.indexOf(session);
+  if (index < 0) return;
+  sessions.splice(index, 1);
+  if (activeId === session.id) {
+    activeId = sessions[0]?.id ?? null;
+    updateChatHeader();
+    renderThread();
+  }
+  renderSessions();
+  showSnackbar("Session deleted", "Undo", () => {
+    sessions.splice(Math.min(index, sessions.length), 0, session);
+    renderSessions();
+  });
+}
+
+/* ---- Rename dialog ------------------------------------------------------ */
+function openRename(session) {
+  closeMenu();
+  renameTarget = session;
+  renameInput.value = session.title;
+  renameDialog.returnValue = "";
+  renameDialog.showModal();
+  renameInput.focus();
+  renameInput.select();
+}
+
+renameForm.addEventListener("submit", (event) => {
+  renameDialog.returnValue = event.submitter?.value || "save";
+});
+
+renameDialog.addEventListener("close", () => {
+  if (renameDialog.returnValue !== "save" || !renameTarget) {
+    renameTarget = null;
+    return;
+  }
+  const title = renameInput.value.trim();
+  if (title) {
+    renameTarget.title = title;
+    if (renameTarget.id === activeId) updateChatHeader();
+    renderSessions();
+    showSnackbar("Session renamed");
+  }
+  renameTarget = null;
+});
+
+/* ---- Theme Studio ------------------------------------------------------- */
+const seedLabel = (seed) => seed.charAt(0).toUpperCase() + seed.slice(1);
+
+function syncThemeControls() {
+  $$("[data-mode]").forEach((button) =>
+    button.setAttribute("aria-pressed", String(theme.mode === button.dataset.mode)),
+  );
+  $$("[data-contrast]").forEach((button) =>
+    button.setAttribute("aria-pressed", String(theme.contrast === button.dataset.contrast)),
+  );
+  amoledSwitch.checked = theme.amoled;
+
+  $$(".accent-swatch").forEach((swatch) => {
+    const selected = !theme.custom && theme.seed === swatch.dataset.seed;
+    swatch.setAttribute("aria-pressed", String(selected));
+  });
+
+  customHex.value = theme.custom || "";
+  customHex.removeAttribute("aria-invalid");
+  accentStatus.classList.remove("is-error");
+  accentStatus.textContent = theme.custom
+    ? `Custom seed ${theme.custom} · ${effectiveDark ? "dark" : "light"} palette across every role.`
+    : `${seedLabel(theme.seed)} seed · ${effectiveDark ? "dark" : "light"} palette · ${theme.contrast} contrast.`;
+
+  railTheme.innerHTML = `<span class="ms" aria-hidden="true">${effectiveDark ? "light_mode" : "dark_mode"}</span>`;
+  railTheme.setAttribute("aria-label", effectiveDark ? "Switch to light theme" : "Switch to dark theme");
+}
+
+function applyTheme() {
+  effectiveDark = applyScheme(theme).dark;
+  syncThemeControls();
+}
+
+function setTheme(patch, announce) {
+  theme = { ...theme, ...patch };
+  saveTheme();
+  applyTheme();
+  if (announce) showSnackbar(announce);
+}
+
+$$("[data-mode]").forEach((button) => {
+  button.addEventListener("click", () => setTheme({ mode: button.dataset.mode }));
+});
+
+$$("[data-contrast]").forEach((button) => {
+  button.addEventListener("click", () =>
+    setTheme({ contrast: button.dataset.contrast }, `${button.dataset.contrast} contrast`),
+  );
+});
+
+$$(".accent-swatch").forEach((swatch) => {
+  swatch.addEventListener("click", () => {
+    setTheme({ seed: swatch.dataset.seed, custom: "" }, `${swatch.getAttribute("aria-label")} accent`);
+  });
+});
+
+amoledSwitch.addEventListener("change", () => setTheme({ amoled: amoledSwitch.checked }));
+
+function applyCustomAccent() {
+  const value = normalizeHex(customHex.value);
+  if (!value) {
+    accentStatus.textContent = "Enter a six-digit hex colour, for example #4F6B52.";
+    accentStatus.classList.add("is-error");
+    customHex.setAttribute("aria-invalid", "true");
+    customHex.focus();
+    return;
+  }
+  customHex.removeAttribute("aria-invalid");
+  setTheme({ custom: value }, `Accent set to ${value}`);
+}
+
+applyHexBtn.addEventListener("click", applyCustomAccent);
+customHex.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    applyCustomAccent();
+  }
+});
+
+railTheme.addEventListener("click", () => {
+  setTheme({ mode: effectiveDark ? "light" : "dark" });
+});
+
+const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+const onSystemTheme = () => {
+  if (theme.mode === "system") applyTheme();
+};
+if (systemTheme.addEventListener) systemTheme.addEventListener("change", onSystemTheme);
+else systemTheme.addListener(onSystemTheme);
+
+/* ---- Navigation --------------------------------------------------------- */
+function go(screen) {
+  if (!["home", "chat", "sessions", "settings"].includes(screen)) screen = "home";
+  state.screen = screen;
+
+  $$(".screen").forEach((element) => {
+    element.hidden = element.id !== `screen-${screen}`;
+  });
+
+  $$("[data-screen]").forEach((button) => {
+    if (button.dataset.screen === screen) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+
+  if (screen === "sessions") {
+    renderSessions();
+    sessionsScroll.scrollTop = 0;
+    sessionsBar.classList.remove("is-collapsed");
+  }
+  if (screen === "chat") renderThread();
+
+  const current = $(`#screen-${screen}`);
+  current.classList.remove("is-entering");
+  void current.offsetWidth;
+  current.classList.add("is-entering");
+
+  if (location.hash !== `#${screen}`) history.replaceState(null, "", `#${screen}`);
+}
+
+$$("[data-screen]").forEach((button) => {
+  button.addEventListener("click", () => go(button.dataset.screen));
+});
+
+$$("[data-go]").forEach((button) => {
+  button.addEventListener("click", () => go(button.dataset.go));
+});
+
+/* ---- Settings tabs ------------------------------------------------------ */
+const tabs = $$(".md-tab");
+
+function showTab(name) {
+  state.settingsTab = name;
+  tabs.forEach((tab) => {
+    const selected = tab.dataset.tab === name;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  });
+  $$(".settings-panel").forEach((panel) => {
+    panel.hidden = panel.dataset.panel !== name;
+  });
+}
+
+tabs.forEach((tab) => {
+  tab.addEventListener("click", () => showTab(tab.dataset.tab));
+  tab.addEventListener("keydown", (event) => {
+    const index = tabs.indexOf(tab);
+    let next = null;
+    if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+    if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+    if (event.key === "Home") next = tabs[0];
+    if (event.key === "End") next = tabs[tabs.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    showTab(next.dataset.tab);
+    next.focus();
+  });
+});
+
+$("#settings-about").addEventListener("click", () => {
+  showTab("about");
+  $("#settings-scroll").scrollTo({ top: 0 });
+});
+
+/* ---- Composer ----------------------------------------------------------- */
+function autosize() {
+  promptEl.style.height = "auto";
+  promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
+}
+
+function send() {
+  const value = promptEl.value.trim();
+  if (!value) return;
+
+  let session = activeSession();
+  if (!session) {
+    newSession();
+    session = activeSession();
+  }
+
+  if (session.messages.length === 0) {
+    session.title = value.length > 72 ? `${value.slice(0, 69)}…` : value;
+    session.time = "now";
+    updateChatHeader();
+  }
+  if (session.status === "closed") session.status = "open";
+
+  session.messages.push({ type: "prompt", text: value });
+  session.messages.push({
+    type: "notice",
+    text: "I can't answer or edit files here: no FreeNerf agent is connected, and this browser has no workspace. A secure remote gateway is required; browsers cannot connect to SSH directly. Your message was not sent to an AI model and no files were changed.",
+  });
+  session.activity = "Offline preview";
+  promptEl.value = "";
+  autosize();
+  updateChatHeader();
+  renderThread();
+  renderSessions();
+}
+
+sendBtn.addEventListener("click", send);
+promptEl.addEventListener("input", autosize);
+promptEl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    send();
+  }
+});
+
+thread.addEventListener("click", (event) => {
+  const suggestion = event.target.closest("[data-suggestion], [data-go], [data-external]");
+  if (!suggestion) return;
+  if (suggestion.dataset.go) {
+    go(suggestion.dataset.go);
+    return;
+  }
+  if (suggestion.dataset.external) {
+    window.open(suggestion.dataset.external, "_blank", "noopener,noreferrer");
+    return;
+  }
+  promptEl.value = suggestion.dataset.suggestion;
+  autosize();
+  promptEl.focus();
+});
+
+$("#attach-btn").addEventListener("click", () => {
+  showSnackbar("File attachments are unavailable until a trusted remote agent is connected.");
+});
+
+chatMenuBtn.addEventListener("click", () => {
+  const session = activeSession();
+  if (!session) {
+    showSnackbar("No session yet — send a prompt to start one.");
+    return;
+  }
+  openSessionMenu(chatMenuBtn, session);
+});
+
+/* ---- Sessions controls -------------------------------------------------- */
+newSessionBtn.addEventListener("click", newSession);
+
+$$("[data-filter]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.filter = chip.dataset.filter;
+    $$("[data-filter]").forEach((other) =>
+      other.setAttribute("aria-pressed", String(other.dataset.filter === state.filter)),
+    );
+    renderSessions();
+  });
+});
+
+searchToggle.addEventListener("click", () => {
+  const open = sessionsSearch.hidden;
+  sessionsSearch.hidden = !open;
+  searchToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    sessionSearch.focus();
+  } else {
+    sessionSearch.value = "";
+    state.query = "";
+    renderSessions();
+  }
+});
+
+sessionSearch.addEventListener("input", () => {
+  state.query = sessionSearch.value;
+  renderSessions();
+});
+
+sessionsScroll.addEventListener(
+  "scroll",
+  () => {
+    sessionsBar.classList.toggle("is-collapsed", sessionsScroll.scrollTop > 16);
+  },
+  { passive: true },
+);
+
+chatScroll.addEventListener(
+  "scroll",
+  () => {
+    chatBar.classList.toggle("is-scrolled", chatScroll.scrollTop > 2);
+  },
+  { passive: true },
+);
+
+sessionsScroll.addEventListener("scroll", closeMenu, { passive: true });
+chatScroll.addEventListener("scroll", closeMenu, { passive: true });
+$("#settings-scroll").addEventListener("scroll", closeMenu, { passive: true });
+
+/* ---- Snackbar ----------------------------------------------------------- */
+function hideSnackbar() {
+  snackbar.classList.remove("is-visible");
+  window.setTimeout(() => {
+    if (!snackbar.classList.contains("is-visible")) snackbar.hidden = true;
+  }, 250);
+}
+
+function showSnackbar(message, actionLabel, onAction) {
+  window.clearTimeout(snackbarTimer);
+  snackbar.innerHTML = "";
+  const text = document.createElement("span");
+  text.textContent = message;
+  snackbar.append(text);
+
+  if (actionLabel) {
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "md-snackbar__action";
+    action.textContent = actionLabel;
+    action.addEventListener("click", () => {
+      hideSnackbar();
+      if (typeof onAction === "function") onAction();
+    });
+    snackbar.append(action);
+  }
+
+  snackbar.hidden = false;
+  requestAnimationFrame(() => snackbar.classList.add("is-visible"));
+  snackbarTimer = window.setTimeout(hideSnackbar, 6000);
+}
+
+/* ---- Menu dismissal ----------------------------------------------------- */
+document.addEventListener("pointerdown", (event) => {
+  if (sessionMenu.hidden) return;
+  if (sessionMenu.contains(event.target)) return;
+  closeMenu();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu();
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    go("chat");
+    promptEl.focus();
+  }
+});
+
+window.addEventListener("resize", closeMenu);
+
+/* ---- Ripple ------------------------------------------------------------- */
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target.closest(
+    ".md-filled-btn, .md-tonal-btn, .md-outlined-btn, .md-text-btn, .md-fab, .md-icon-btn, .md-chip, .md-nav-item, .md-nav-bar-item, .session-card__main, .suggestion, .md-segmented__item, .md-tab",
+  );
+  if (!target || target.disabled) return;
+
+  const rect = target.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  const ripple = document.createElement("span");
+  ripple.className = "ripple";
+  ripple.style.width = `${size}px`;
+  ripple.style.height = `${size}px`;
+  ripple.style.left = `${event.clientX - rect.left - size / 2}px`;
+  ripple.style.top = `${event.clientY - rect.top - size / 2}px`;
+  target.append(ripple);
+  window.setTimeout(() => ripple.remove(), 600);
+});
+
+/* ---- Start -------------------------------------------------------------- */
+renderSessions();
+applyTheme();
+showTab("general");
+updateChatHeader();
+autosize();
+
+const initial = location.hash.replace("#", "");
+go(["home", "chat", "sessions", "settings"].includes(initial) ? initial : "home");
