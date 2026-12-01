@@ -1,7 +1,7 @@
 /* ==========================================================================
    Freenerf — Material You app shell
    Adaptive layout: navigation bar on compact windows, navigation rail from
-   600px, and a supporting task/activity pane from 1280px. Content is capped
+   760px, and a supporting task/activity pane from 1280px. Content is capped
    at a readable measure once the window grows.
    ========================================================================== */
 
@@ -291,6 +291,43 @@ body {
 }
 
 .home-connect p:last-child {
+  line-height: 1.6;
+}
+
+.web-preview-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 22px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 24px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.web-preview-notice__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 15px;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.web-preview-notice .md-chip {
+  margin-bottom: 10px;
+}
+
+.web-preview-notice h2 {
+  margin: 0 0 8px;
+  font-weight: 550;
+}
+
+.web-preview-notice p {
+  max-width: 76ch;
+  color: var(--md-sys-color-on-surface-variant);
   line-height: 1.6;
 }
 
@@ -1877,7 +1914,7 @@ body {
 }
 
 /* ---- Adaptive behaviour ------------------------------------------------- */
-@media (min-width: 600px) {
+@media (min-width: 760px) {
   .app {
     flex-direction: row;
   }
@@ -1917,31 +1954,221 @@ body {
     padding-inline: var(--md-sys-spacing-6);
   }
 
-  @media (max-width: 760px) {
-    .home-hero {
-      grid-template-columns: 1fr;
-    }
+  .screen__fab {
+    right: var(--md-sys-spacing-6);
+  }
+}
 
-    .home-hero h1 {
-      max-width: 14ch;
-    }
+@media (max-width: 759px) {
+  .home__inner {
+    max-width: 680px;
+    padding: 24px 24px 32px;
+  }
 
-    .home-features {
-      grid-template-columns: 1fr;
-    }
+  .home-wordmark {
+    margin-bottom: 32px;
+  }
 
-    .home-feature {
-      padding: 20px;
-    }
+  .home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-bottom: 40px;
+  }
 
-    .home-connect {
-      align-items: flex-start;
-      flex-direction: column;
-    }
+  .home-hero h1 {
+    max-width: 14ch;
+    font-size: clamp(2.5rem, 8vw, 4rem);
+  }
+
+  .home-preview {
+    width: 100%;
+  }
+
+  .home-features {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 36px;
+  }
+
+  .home-connect {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .home-connect > .md-tonal-btn {
+    min-height: 48px;
+  }
+
+  .screen__inner {
+    max-width: 680px;
+    padding-inline: 20px;
+  }
+
+  .settings-panels {
+    gap: 16px;
+    padding-top: 16px;
+    padding-bottom: 28px;
+  }
+
+  .settings-category {
+    min-height: 80px;
+    padding-block: 14px;
+  }
+
+  .preview-field input:not([type="range"]),
+  .preview-field select,
+  .preview-field textarea {
+    font-size: 16px;
+  }
+
+  .bottom-bar {
+    min-height: calc(76px + env(safe-area-inset-bottom, 0px));
+    height: auto;
+    padding-bottom: calc(var(--md-sys-spacing-2) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .md-nav-bar-item {
+    min-height: 56px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 599px) {
+  .bottom-bar {
+    display: flex;
+  }
+
+  .nav-rail {
+    display: none;
+  }
+
+  .home__inner {
+    padding: 20px 20px 28px;
+  }
+
+  .home-wordmark {
+    margin-bottom: 28px;
+  }
+
+  .home-hero {
+    gap: 24px;
+    padding-bottom: 32px;
+  }
+
+  .home-hero h1 {
+    max-width: 13ch;
+    font-size: clamp(2.35rem, 10vw, 3.4rem);
+  }
+
+  .home-hero__actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 22px;
+  }
+
+  .home-hero__actions > * {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .home-features {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .home-feature {
+    padding: 20px;
+  }
+
+  .home-connect {
+    padding: 22px;
+  }
+
+  .web-preview-notice {
+    gap: 12px;
+    padding: 18px;
+  }
+
+  .web-preview-notice__icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .home-connect > .md-tonal-btn {
+    width: 100%;
+  }
+
+  .home-footer {
+    flex-direction: column;
+    padding-bottom: 4px;
+  }
+
+  .home-footer > div {
+    gap: 16px;
+  }
+
+  .top-bar__row {
+    padding-inline: var(--md-sys-spacing-3);
+  }
+
+  .screen__inner {
+    padding-inline: 16px;
   }
 
   .screen__fab {
-    right: var(--md-sys-spacing-6);
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .preview-field-row {
+    flex-direction: column;
+  }
+
+  .preview-field--port {
+    flex-basis: auto !important;
+    width: 100%;
+  }
+
+  .settings-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .md-segmented {
+    width: 100%;
+  }
+
+  .md-segmented__item {
+    flex: 1;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  .remote-setup {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .remote-setup__icon {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+  }
+
+  .remote-setup__actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .remote-setup__actions > * {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .about-profile,
+  .about-contributor {
+    padding-inline: 16px;
   }
 }
 

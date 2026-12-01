@@ -287,8 +287,14 @@ static site: it does not connect to an AI provider, access a workspace, or run
 coding tools. Provider/custom-instruction/SSH configuration is only an
 in-memory page draft; it is not saved or sent. API keys and SSH secrets are not
 accepted. There is no login or shared user database, and the theme alone is
-stored in the browser profile. A browser cannot open an SSH session by itself;
-online coding requires a separately hosted, trusted agent gateway.
+stored in the browser profile. The landing page and settings reflow for phones
+while the desktop layout remains unchanged. Account sign-in and a per-user
+credential vault require a separately hosted authenticated backend with
+per-user authorization and encrypted server-side storage; browser storage is
+not suitable for API keys or SSH secrets. The landing page displays a
+disclaimer that the web experience is a preview and currently has no hosted
+AI-agent/account backend. A browser cannot open an SSH session by itself;
+online coding also requires a trusted agent gateway.
 
 Hosted preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
 (published from the `gh-pages` branch).
