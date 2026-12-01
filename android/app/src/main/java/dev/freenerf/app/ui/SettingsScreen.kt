@@ -122,6 +122,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.BuildConfig
+import dev.freenerf.app.LauncherIconManager
 import dev.freenerf.app.R
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.storage.StorageAccess
@@ -177,7 +178,7 @@ private data class GitHubAboutInfo(
 
 private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("General", "Temperature, tokens, system prompt", Icons.Filled.Tune),
-    SettingsCategory("Appearance", "Theme Studio, palette, contrast", Icons.Filled.Palette),
+    SettingsCategory("Appearance", "Theme Studio, app icon, palette", Icons.Filled.Palette),
     SettingsCategory("Providers", "API keys, endpoint and provider", Icons.Filled.Cloud),
     SettingsCategory("Models", "Browse every model", Icons.Filled.Search),
     SettingsCategory("Permissions", "What the agent may do", Icons.Filled.Lock),
@@ -303,7 +304,7 @@ fun SettingsScreen(
                     stateHolder.SaveableStateProvider("settings-$destination") {
                         when (destination) {
                             0 -> GeneralTab(settings, updateManager, ::apply)
-                            1 -> AppearanceTab(settings, ::apply)
+                            1 -> AppearanceTab(settings, ::apply, ::notify)
                             2 -> ProvidersTab(container, settings, ::apply, ::notify)
                             3 -> ModelsTab(container, settings, ::apply, ::notify)
                             4 -> PermissionsTab(settings, ::apply)
@@ -678,7 +679,44 @@ private fun GeneralTab(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -> Unit) {
+private fun AppearanceTab(
+    settings: AppSettings,
+    apply: (AppSettings, String?) -> Unit,
+    notify: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val customIconPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { imageUri ->
+        if (imageUri != null) {
+            scope.launch {
+                val requested = try {
+                    val icon = withContext(Dispatchers.IO) {
+                        LauncherIconManager.createCustomShortcutIcon(context, imageUri)
+                    }
+                    try {
+                        LauncherIconManager.requestCustomShortcut(context, icon)
+                    } finally {
+                        icon.recycle()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    notify("Could not apply the custom icon: ${error.message ?: "Unknown error"}")
+                    return@launch
+                }
+                notify(
+                    if (requested) {
+                        "Confirm the FreeNerf shortcut on your home screen."
+                    } else {
+                        "The launcher did not accept the custom icon shortcut."
+                    },
+                )
+            }
+        }
+    }
+
     ScrollPage {
         SettingCard("Theme Studio") {
             Text(
@@ -799,6 +837,101 @@ private fun AppearanceTab(settings: AppSettings, apply: (AppSettings, String?) -
                         )
                     }
                 }
+            }
+        }
+
+        SettingCard("App icon") {
+            Text(
+                "Choose a launcher icon using one of FreeNerf's theme colours. " +
+                    "The lightning mark stays in every preset.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.standard),
+            ) {
+                AppSettings.LAUNCHER_ICONS.forEach { accent ->
+                    val iconResource = when (accent) {
+                        "violet" -> R.drawable.ic_launcher_violet
+                        "ocean" -> R.drawable.ic_launcher_ocean
+                        "amber" -> R.drawable.ic_launcher_amber
+                        "rose" -> R.drawable.ic_launcher_rose
+                        "graphite" -> R.drawable.ic_launcher_graphite
+                        else -> R.drawable.ic_launcher
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (settings.launcherIcon == accent) 3.dp else 1.dp,
+                                    color = if (settings.launcherIcon == accent) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    try {
+                                        LauncherIconManager.applyPreset(context, accent)
+                                        apply(
+                                            settings.copy(launcherIcon = accent),
+                                            "${AppSettings.accentLabel(accent)} app icon applied",
+                                        )
+                                    } catch (error: Exception) {
+                                        notify(
+                                            "Could not change the app icon: " +
+                                                (error.message ?: "Unknown error"),
+                                        )
+                                    }
+                                }
+                        ) {
+                            Image(
+                                painter = painterResource(iconResource),
+                                contentDescription =
+                                    "${AppSettings.accentLabel(accent)} lightning app icon" +
+                                        if (settings.launcherIcon == accent) ", selected" else "",
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Text(
+                            AppSettings.accentLabel(accent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (settings.launcherIcon == accent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                "Your launcher may take a moment to refresh the app-drawer icon.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingCard("Custom home-screen icon") {
+            Text(
+                "Choose an image to use behind the FreeNerf lightning mark. Android will " +
+                    "ask before adding a FreeNerf shortcut to your home screen. Android " +
+                    "doesn't allow apps to replace their app-drawer icon with an uploaded image.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { customIconPicker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Choose image and add shortcut")
             }
         }
 
