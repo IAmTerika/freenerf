@@ -281,11 +281,14 @@ See [docs/TESTING.md](docs/TESTING.md) for details.
 ## Web preview
 
 [`material-you/`](material-you/) contains the FreeNerf web introduction and
-Material You interface preview. It is a static site: it does not connect to an
-AI provider, access a workspace, or run coding tools. A browser cannot open an
-SSH session by itself; online coding requires a separately hosted, trusted
-agent gateway. Do not enter SSH credentials or API keys into the static
-preview.
+Material You interface preview, including Android-inspired General, Appearance,
+Providers, Models, Permissions, Workspace, SSH and About settings. It is a
+static site: it does not connect to an AI provider, access a workspace, or run
+coding tools. Provider/custom-instruction/SSH configuration is only an
+in-memory page draft; it is not saved or sent. API keys and SSH secrets are not
+accepted. There is no login or shared user database, and the theme alone is
+stored in the browser profile. A browser cannot open an SSH session by itself;
+online coding requires a separately hosted, trusted agent gateway.
 
 Hosted preview: [iamterika.github.io/freenerf](https://iamterika.github.io/freenerf/)
 (published from the `gh-pages` branch).
