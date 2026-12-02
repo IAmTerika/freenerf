@@ -10,6 +10,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -98,6 +102,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -236,14 +241,11 @@ fun ChatScreen(
                 },
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
+                        SessionTitleText(
                             text = state.title.ifBlank {
                                 if (state.items.isEmpty()) "New session" else "Session"
                             },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            isWorking = state.busy,
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -649,6 +651,34 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToLates
     val viewport = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
     val offset = item?.let { (it.size - viewport).coerceAtLeast(0) } ?: 0
     if (animated) animateScrollToItem(index, offset) else scrollToItem(index, offset)
+}
+
+@Composable
+private fun SessionTitleText(text: String, isWorking: Boolean) {
+    val alpha = if (isWorking) {
+        val transition = rememberInfiniteTransition(label = "active-session-title")
+        val value by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.42f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "active-session-title-alpha",
+        )
+        value
+    } else {
+        1f
+    }
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.alpha(alpha),
+    )
 }
 
 @Composable

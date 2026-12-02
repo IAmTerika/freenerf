@@ -6,6 +6,7 @@ import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
 import dev.freenerf.app.net.FreeLlmKeepAliveService
+import dev.freenerf.app.net.InternetConnectivityMonitor
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
 import dev.freenerf.app.net.SshDirectoryListing
@@ -40,6 +41,7 @@ data class AgentRun(
 class AppContainer(context: Context) : NativeBridgeCallbacks {
     val appContext: Context = context.applicationContext
 
+    val internetConnectivity = InternetConnectivityMonitor(appContext)
     val secrets = SecretStore(appContext)
     val settingsRepository = SettingsRepository(appContext, secrets)
     val settings = MutableStateFlow(settingsRepository.load())

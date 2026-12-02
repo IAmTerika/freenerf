@@ -305,6 +305,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { state ->
                     state.copy(
                         sessionId = runSessionId,
+                        title = state.title.ifBlank { sessionTitle(prompt) },
                         items = state.items.map { if (it.id == requestItem.id) runRequest else it },
                     )
                 }

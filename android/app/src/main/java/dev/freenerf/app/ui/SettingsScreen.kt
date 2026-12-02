@@ -108,6 +108,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -161,11 +162,12 @@ private data class GitHubContributor(
     val contributions: Int,
     val role: String,
     val bio: String,
-    val websiteUrl: String,
-    val twitterUsername: String,
+    val socialLinks: List<GitHubSocialLink> = emptyList(),
     val profileLoaded: Boolean = false,
     val profileError: String = "",
 )
+
+private data class GitHubSocialLink(val label: String, val url: String)
 
 private data class GitHubReleaseDetails(
     val tag: String,
@@ -2095,19 +2097,29 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
         if (contributor.profileLoaded) return@LaunchedEffect
         profileLoading = true
         try {
-            val profile = withContext(Dispatchers.IO) {
-                readGitHubObject("$GITHUB_API_ROOT/users/${contributor.login}")
+            val (profile, socialAccounts) = coroutineScope {
+                val profileRequest = async(Dispatchers.IO) {
+                    readGitHubObject("$GITHUB_API_ROOT/users/${contributor.login}")
+                }
+                val socialRequest = async(Dispatchers.IO) {
+                    try {
+                        readGitHubArray("$GITHUB_API_ROOT/users/${contributor.login}/social_accounts")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                profileRequest.await() to socialRequest.await()
             }
+            val links = buildGitHubSocialLinks(profile, socialAccounts)
             val updated = contributor.copy(
                 displayName = profile.optString("name").trim().ifBlank { contributor.login },
                 avatarUrl = profile.optString("avatar_url").trim()
                     .takeIf { it.startsWith("https://avatars.githubusercontent.com/") }
                     ?: contributor.avatarUrl,
                 bio = profile.optString("bio").trim(),
-                websiteUrl = validExternalUrl(profile.optString("blog").trim()).orEmpty(),
-                twitterUsername = profile.optString("twitter_username").trim()
-                    .takeIf { it.matches(Regex("[A-Za-z0-9_]{1,15}")) }
-                    .orEmpty(),
+                socialLinks = links,
                 profileLoaded = true,
             )
             contributorProfiles = contributorProfiles + (updated.login to updated)
@@ -2141,12 +2153,20 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     }
 
     ScrollPage {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
+        if (selectedContributor != null) {
+            ContributorProfilePage(
+                contributor = selectedContributor!!,
+                loading = profileLoading,
+                onBack = { selectedContributor = null },
+                onOpenUrl = { uriHandler.openUri(it) },
+            )
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
             Row(
                 Modifier.fillMaxWidth().padding(20.dp),
                 verticalAlignment = Alignment.Top,
@@ -2349,70 +2369,8 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            }
         }
-    }
-
-    selectedContributor?.let { contributor ->
-        AlertDialog(
-            onDismissRequest = { selectedContributor = null },
-            title = {
-                Text(contributor.displayName.ifBlank { "@${contributor.login}" })
-            },
-            text = {
-                Column(
-                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "@${contributor.login} · ${contributor.role}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        when {
-                            profileLoading -> "Loading public GitHub profile…"
-                            contributor.profileError.isNotBlank() -> contributor.profileError
-                            contributor.bio.isBlank() -> "No public GitHub bio is available."
-                            else -> contributor.bio
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (!profileLoading && contributor.websiteUrl.isNotBlank()) {
-                        TextButton(onClick = { uriHandler.openUri(contributor.websiteUrl) }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Website / blog")
-                        }
-                    }
-                    if (!profileLoading && contributor.twitterUsername.isNotBlank()) {
-                        TextButton(onClick = {
-                            uriHandler.openUri("https://x.com/${contributor.twitterUsername}")
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("X · @${contributor.twitterUsername}")
-                        }
-                    }
-                    if (!profileLoading && contributor.profileError.isBlank() &&
-                        contributor.websiteUrl.isBlank() && contributor.twitterUsername.isBlank()
-                    ) {
-                        Text(
-                            "No public website or social-media links are listed on this GitHub profile.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { uriHandler.openUri(contributor.profileUrl) }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Open GitHub profile")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedContributor = null }) { Text("Close") }
-            },
-        )
     }
 
     if (showReleaseHistory) {
@@ -2470,6 +2428,131 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
             confirmButton = {
                 TextButton(onClick = { showReleaseHistory = false }) { Text("Close") }
             },
+        )
+    }
+}
+
+@Composable
+private fun ContributorProfilePage(
+    contributor: GitHubContributor,
+    loading: Boolean,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val avatar by produceState<ImageBitmap?>(initialValue = null, key1 = contributor.avatarUrl) {
+        value = withContext(Dispatchers.IO) { loadGitHubAvatar(contributor.avatarUrl) }
+    }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            Spacer(Modifier.size(8.dp))
+            Text("Back to About")
+        }
+        Surface(
+            modifier = Modifier.size(72.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ) {
+            if (avatar != null) {
+                Image(
+                    bitmap = avatar!!,
+                    contentDescription = "${contributor.login} GitHub avatar",
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(36.dp))
+                }
+            }
+        }
+        Text(
+            contributor.displayName.ifBlank { contributor.login },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "@${contributor.login} · ${contributor.role}",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        HorizontalDivider()
+        when {
+            loading -> Text(
+                "Loading public GitHub profile…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            contributor.profileError.isNotBlank() -> Text(
+                contributor.profileError,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            contributor.bio.isBlank() -> Text(
+                "No public GitHub bio is available.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Text(
+                "\"${contributor.bio}\"",
+                style = MaterialTheme.typography.bodyLarge,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider()
+        Text("Public links", style = MaterialTheme.typography.titleMedium)
+        if (loading) {
+            Text(
+                "Checking GitHub for public social links…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            contributor.socialLinks.forEach { link ->
+                GitHubSocialLinkRow(link = link, onClick = { onOpenUrl(link.url) })
+            }
+            if (contributor.socialLinks.isEmpty() && contributor.profileError.isBlank()) {
+                Text(
+                    "No public social links are listed on this GitHub profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        GitHubSocialLinkRow(
+            link = GitHubSocialLink("GitHub profile", contributor.profileUrl),
+            onClick = { onOpenUrl(contributor.profileUrl) },
+        )
+    }
+}
+
+@Composable
+private fun GitHubSocialLinkRow(link: GitHubSocialLink, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            link.label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Icon(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = "Open ${link.label}",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -2602,8 +2685,6 @@ private suspend fun fetchGitHubAboutInfo(): GitHubAboutInfo = coroutineScope {
             contributions = contributionCount,
             role = aboutRole(login),
             bio = "",
-            websiteUrl = "",
-            twitterUsername = "",
         )
     }
 
@@ -2676,6 +2757,54 @@ private fun aboutRole(login: String): String = when (login.lowercase()) {
     else -> "FreeNerf contributor"
 }
 
+private fun buildGitHubSocialLinks(
+    profile: JSONObject,
+    socialAccounts: JSONArray?,
+): List<GitHubSocialLink> = buildList {
+    val seen = mutableSetOf<String>()
+    fun addLink(label: String, rawUrl: String) {
+        val url = validExternalUrl(rawUrl) ?: return
+        if (seen.add(url.trimEnd('/').lowercase())) {
+            add(GitHubSocialLink(label = label, url = url))
+        }
+    }
+
+    addLink("Website / blog", profile.optString("blog").trim())
+    profile.optString("twitter_username").trim()
+        .takeIf { it.matches(Regex("[A-Za-z0-9_]{1,15}")) }
+        ?.let { addLink("X · @$it", "https://x.com/$it") }
+
+    if (socialAccounts != null) {
+        for (index in 0 until socialAccounts.length()) {
+            val account = socialAccounts.optJSONObject(index) ?: continue
+            val url = account.optString("url").trim()
+            val provider = account.optString("provider").trim()
+            addLink(socialProviderLabel(provider, url), url)
+        }
+    }
+}
+
+private fun socialProviderLabel(provider: String, rawUrl: String): String {
+    val label = when (provider.lowercase()) {
+        "generic", "" -> {
+            val host = validExternalUrl(rawUrl)?.let { java.net.URI(it).host }
+                .orEmpty()
+                .removePrefix("www.")
+                .substringBefore('.')
+            host.replaceFirstChar { it.uppercase() }.ifBlank { "Social profile" }
+        }
+        "twitter" -> "X / Twitter"
+        "linkedin" -> "LinkedIn"
+        "youtube" -> "YouTube"
+        "instagram" -> "Instagram"
+        "facebook" -> "Facebook"
+        "tiktok" -> "TikTok"
+        "mastodon" -> "Mastodon"
+        else -> provider.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+    return label
+}
+
 private fun emptyGitHubProfile(login: String, role: String) = GitHubContributor(
     login = login,
     displayName = login,
@@ -2684,8 +2813,6 @@ private fun emptyGitHubProfile(login: String, role: String) = GitHubContributor(
     contributions = 0,
     role = role,
     bio = "",
-    websiteUrl = "",
-    twitterUsername = "",
 )
 
 private fun validExternalUrl(value: String): String? {

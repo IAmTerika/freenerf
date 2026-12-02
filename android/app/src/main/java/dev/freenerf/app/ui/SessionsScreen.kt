@@ -22,6 +22,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -61,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -185,6 +191,8 @@ fun SessionsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val activeSessionId by container.activeSession.collectAsStateWithLifecycle()
+    val agentBusy by container.busy.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
     var deleteFor by remember { mutableStateOf<JSONObject?>(null) }
@@ -348,6 +356,7 @@ fun SessionsScreen(
                             val session = state.sessions[index]
                             SessionCard(
                                 session = session,
+                                isWorking = agentBusy && activeSessionId == session.optString("id"),
                                 menuOpen = menuFor == session.optString("id"),
                                 onOpen = { onOpenSession(session.optString("id")) },
                                 onMenu = { menuFor = session.optString("id") },
@@ -388,6 +397,7 @@ fun SessionsScreen(
                         items(state.sessions, key = { it.optString("id") }) { session ->
                             SessionCard(
                                 session = session,
+                                isWorking = agentBusy && activeSessionId == session.optString("id"),
                                 menuOpen = menuFor == session.optString("id"),
                                 onOpen = { onOpenSession(session.optString("id")) },
                                 onMenu = { menuFor = session.optString("id") },
@@ -483,6 +493,7 @@ private fun matchesFilter(session: JSONObject, filter: String): Boolean = when (
 @Composable
 private fun SessionCard(
     session: JSONObject,
+    isWorking: Boolean,
     menuOpen: Boolean,
     onOpen: () -> Unit,
     onMenu: () -> Unit,
@@ -533,21 +544,17 @@ private fun SessionCard(
             }
             Spacer(Modifier.size(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SessionTitleText(title, isWorking)
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    buildString {
+                    if (isWorking) "Working now · ${relativeTime(session.optString("updated_at"))}"
+                    else buildString {
                         append(relativeTime(session.optString("updated_at")))
-                        if (closed) {
-                            append(" · Closed")
-                        }
+                        if (closed) append(" · Closed")
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (closed) {
+                    color = if (isWorking) {
+                        MaterialTheme.colorScheme.primary
+                    } else if (closed) {
                         MaterialTheme.colorScheme.tertiary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -584,6 +591,33 @@ private fun SessionCard(
             }
         }
     }
+}
+
+@Composable
+private fun SessionTitleText(title: String, isWorking: Boolean) {
+    val alpha = if (isWorking) {
+        val transition = rememberInfiniteTransition(label = "active-session-card-title")
+        val value by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.42f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "active-session-card-title-alpha",
+        )
+        value
+    } else {
+        1f
+    }
+
+    Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.alpha(alpha),
+    )
 }
 
 @Composable
