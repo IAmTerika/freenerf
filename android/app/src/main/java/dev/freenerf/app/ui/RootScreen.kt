@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.update.AppRelease
 import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
@@ -281,6 +282,13 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                                     showNavigationDrawer = drawerNavigation,
                                     reserveSystemNavigationInset = useRail || drawerNavigation,
                                     onOpenNavigation = { scope.launch { drawerState.open() } },
+                                    onBrowseModels = { showModelBrowser = true },
+                                    onOpenPermissions = {
+                                        settingsCategoryRequest = 4
+                                        settingsNavigationRequest++
+                                        section = Section.Settings.key
+                                    },
+                                    onChooseWorkspace = { showWorkspaceChooser = true },
                                 )
                             }
                         }
@@ -387,10 +395,13 @@ fun RootScreen(container: AppContainer, updateManager: UpdateManager) {
                     NavigationDrawerItem(
                         label = {
                             Column {
-                                Text("SSH host")
+                                Text("SSH workspace")
                                 Text(
                                     if (settings.sshConfigured) {
-                                        "${settings.sshUser}@${settings.sshHost}:${settings.sshRemoteDir.ifBlank { "~" }}"
+                                        formatSshWorkspaceLabel(
+                                            settings.sshUser,
+                                            settings.sshRemoteDir,
+                                        )
                                     } else {
                                         "Configure a host in Settings → SSH"
                                     },

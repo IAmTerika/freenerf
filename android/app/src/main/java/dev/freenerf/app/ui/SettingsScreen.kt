@@ -124,6 +124,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.BuildConfig
 import dev.freenerf.app.LauncherIconManager
+import dev.freenerf.app.net.compactSshPath
+import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.R
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.storage.StorageAccess
@@ -721,38 +723,6 @@ private fun AppearanceTab(
     notify: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val customIconPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { imageUri ->
-        if (imageUri != null) {
-            scope.launch {
-                val requested = try {
-                    val icon = withContext(Dispatchers.IO) {
-                        LauncherIconManager.createCustomShortcutIcon(context, imageUri)
-                    }
-                    try {
-                        LauncherIconManager.requestCustomShortcut(context, icon)
-                    } finally {
-                        icon.recycle()
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    notify("Could not apply the custom icon: ${error.message ?: "Unknown error"}")
-                    return@launch
-                }
-                notify(
-                    if (requested) {
-                        "Confirm the FreeNerf shortcut on your home screen."
-                    } else {
-                        "The launcher did not accept the custom icon shortcut."
-                    },
-                )
-            }
-        }
-    }
-
     ScrollPage {
         SettingCard("Theme Studio") {
             Text(
@@ -955,20 +925,15 @@ private fun AppearanceTab(
             )
         }
 
-        SettingCard("Custom home-screen icon") {
+        SettingCard("Launcher icon limitation") {
             Text(
-                "Choose an image to use behind the FreeNerf lightning mark. Android will " +
-                    "ask before adding a FreeNerf shortcut to your home screen. Android " +
-                    "doesn't allow apps to replace their app-drawer icon with an uploaded image.",
+                "The colour presets above change FreeNerf's actual launcher icon and keep " +
+                    "the lightning mark. Android does not let an installed app replace its " +
+                    "launcher icon with an arbitrary uploaded image; doing that would only " +
+                    "create a separate home-screen shortcut, so FreeNerf will not add one.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(
-                onClick = { customIconPicker.launch("image/*") },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Choose image and add shortcut")
-            }
         }
 
         SettingCard("Custom accent") {
@@ -1629,6 +1594,7 @@ private fun WorkspaceTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showBrowser by remember { mutableStateOf(false) }
+    var showSshDirectoryPicker by remember { mutableStateOf(false) }
     var storageGranted by remember { mutableStateOf(container.hasStorageAccess()) }
 
     // Granting All files access happens in the system settings app; re-read the
@@ -1709,35 +1675,94 @@ private fun WorkspaceTab(
     }
 
     ScrollPage {
-        SettingCard("Current workspace") {
+        SettingCard("Workspace type") {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.small),
+            ) {
+                FilterChip(
+                    selected = settings.workspaceMode != "ssh",
+                    onClick = {
+                        apply(settings.copy(workspaceMode = "android"), null)
+                    },
+                    label = { Text("Android folder") },
+                )
+                FilterChip(
+                    selected = settings.workspaceMode == "ssh",
+                    onClick = {
+                        if (settings.sshEnabled && settings.sshConfigured) {
+                            apply(settings.copy(workspaceMode = "ssh"), null)
+                        } else {
+                            notify("Enable and configure SSH in Settings → SSH first")
+                        }
+                    },
+                    label = { Text("SSH folder") },
+                )
+            }
             Text(
-                container.workspace.absolutePath,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                "The agent may read and write only inside this folder. Pick any folder " +
-                    "under /sdcard to work on real device files.",
+                "Choose where the agent reads and edits files. Android folders use " +
+                    "device storage; SSH folders use the remote host.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showBrowser = true }) {
-                    Icon(Icons.Filled.FolderOpen, contentDescription = null)
-                    Spacer(Modifier.size(6.dp))
-                    Text("Browse storage")
-                }
+        }
+
+        SettingCard("Current workspace") {
+            if (settings.workspaceMode == "ssh") {
+                Text(
+                    formatSshWorkspaceLabel(settings.sshUser, settings.sshRemoteDir),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "The agent works in this remote directory. Browse to choose a different folder.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedButton(
                     onClick = {
-                        container.setWorkspace("").fold(
-                            {
-                                notify("Workspace: ${it.absolutePath}")
-                                onWorkspaceChanged()
-                            },
-                            { notify("Could not use the private folder: ${it.message}") },
-                        )
+                        if (settings.sshEnabled && settings.sshConfigured) {
+                            showSshDirectoryPicker = true
+                        } else {
+                            notify("Enable and configure SSH in Settings → SSH first")
+                        }
                     },
-                ) { Text("App-private") }
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.size(6.dp))
+                    Text("Choose remote folder")
+                }
+            } else {
+                Text(
+                    container.workspace.absolutePath,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "The agent may read and write only inside this folder. Pick any folder " +
+                        "under /sdcard to work on real device files.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showBrowser = true }) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.size(6.dp))
+                        Text("Choose folder")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            container.setWorkspace("").fold(
+                                {
+                                    apply(settings.copy(workspaceMode = "android"), null)
+                                    notify("Workspace: ${it.absolutePath}")
+                                    onWorkspaceChanged()
+                                },
+                                { notify("Could not use the private folder: ${it.message}") },
+                            )
+                        },
+                    ) { Text("App-private") }
+                }
             }
         }
 
@@ -1812,6 +1837,7 @@ private fun WorkspaceTab(
                 showBrowser = false
                 container.setWorkspace(folder.absolutePath).fold(
                     {
+                        apply(container.settings.value.copy(workspaceMode = "android"), null)
                         notify("Workspace: ${it.name}")
                         onWorkspaceChanged()
                     },
@@ -1823,6 +1849,7 @@ private fun WorkspaceTab(
                 val parent = file.parentFile ?: file
                 container.setWorkspace(parent.absolutePath).fold(
                     {
+                        apply(container.settings.value.copy(workspaceMode = "android"), null)
                         notify("Workspace: ${parent.name} (${file.name} selected)")
                         onWorkspaceChanged()
                     },
@@ -1832,6 +1859,26 @@ private fun WorkspaceTab(
             onDismiss = { showBrowser = false },
             startDirectory = StorageAccess.roots(context)
                 .firstOrNull { it.isDirectory && it.absolutePath.startsWith("/storage") },
+        )
+    }
+
+    if (showSshDirectoryPicker) {
+        SshDirectoryPickerDialog(
+            initialPath = settings.sshRemoteDir,
+            loadDirectory = container::listSshDirectories,
+            onSelect = { selected ->
+                apply(
+                    settings.copy(
+                        sshRemoteDir = selected,
+                        workspaceMode = "ssh",
+                    ),
+                    null,
+                )
+                showSshDirectoryPicker = false
+                notify("SSH workspace set to ${formatSshWorkspaceLabel(settings.sshUser, selected)}")
+                onWorkspaceChanged()
+            },
+            onDismiss = { showSshDirectoryPicker = false },
         )
     }
 }
@@ -1999,8 +2046,12 @@ private fun SshTab(
         }
 
         SettingCard("Connection") {
-            InfoRow("Target", if (host.isBlank()) "not configured" else "$user@$host:$port")
-            InfoRow("Remote dir", remoteDir.ifBlank { "home" })
+            InfoRow(
+                "Target",
+                if (host.isBlank()) "not configured"
+                else formatSshWorkspaceLabel(user, remoteDir.ifBlank { "~" }),
+            )
+            InfoRow("Remote dir", compactSshPath(remoteDir.ifBlank { "~" }))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {

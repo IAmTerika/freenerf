@@ -45,6 +45,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountTree
@@ -61,12 +62,15 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +83,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -121,6 +126,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.freenerf.app.AppContainer
+import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.PendingPermission
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.ui.components.MarkdownText
@@ -146,6 +152,9 @@ fun ChatScreen(
     showNavigationDrawer: Boolean,
     reserveSystemNavigationInset: Boolean,
     onOpenNavigation: () -> Unit,
+    onBrowseModels: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onChooseWorkspace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -278,9 +287,7 @@ fun ChatScreen(
                                         if (settings.workspaceMode == "ssh") {
                                             val path = sshWorkspacePath
                                                 ?: settings.sshRemoteDir.ifBlank { "home" }
-                                            settings.sshHost.takeIf { it.isNotBlank() }?.let {
-                                                "${settings.sshUser}@$it:$path"
-                                            } ?: "SSH: $path"
+                                            formatSshWorkspaceLabel(settings.sshUser, path)
                                         } else {
                                             container.workspace.name.ifBlank { "workspace" }
                                         },
@@ -448,8 +455,17 @@ fun ChatScreen(
                         .align(Alignment.CenterHorizontally),
                 ) {
                     SessionStart(
-                        workspace = container.workspace.name.ifBlank { "your workspace" },
-                        onSuggestion = { viewModel.send(it) },
+                        workspace = if (settings.workspaceMode == "ssh") {
+                            formatSshWorkspaceLabel(
+                                settings.sshUser,
+                                sshWorkspacePath ?: settings.sshRemoteDir,
+                            )
+                        } else {
+                            container.workspace.name.ifBlank { "your workspace" }
+                        },
+                        onBrowseModels = onBrowseModels,
+                        onOpenPermissions = onOpenPermissions,
+                        onChooseWorkspace = onChooseWorkspace,
                     )
                 }
                 return@Column
@@ -682,15 +698,17 @@ private fun SessionTitleText(text: String, isWorking: Boolean) {
 }
 
 @Composable
-private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
-    val suggestions = listOf(
-        Triple("Summarize this workspace", "Read the tree and explain it", Icons.Filled.AutoAwesome),
-        Triple("Find and fix a failing test", "Reproduce, patch, verify", Icons.Filled.Build),
-        Triple("Write a README for this project", "Document the entry points", Icons.Filled.Description),
-        Triple("Explain the project structure", "Map modules and their roles", Icons.Filled.AccountTree),
-    )
+private fun SessionStart(
+    workspace: String,
+    onBrowseModels: () -> Unit,
+    onOpenPermissions: () -> Unit,
+    onChooseWorkspace: () -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -713,52 +731,44 @@ private fun SessionStart(workspace: String, onSuggestion: (String) -> Unit) {
         Spacer(Modifier.height(20.dp))
         Text("New session", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Describe the task. The agent reads, edits and runs tools inside $workspace.",
+            "Choose how FreeNerf should work, then describe a task in $workspace.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp, bottom = 22.dp),
         )
+        Text(
+            "Set up your session",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 8.dp),
+        )
         Column(
             Modifier.fillMaxWidth().widthIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for ((title, hint, icon) in suggestions) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { onSuggestion(title) },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                hint,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.NorthEast,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+            OutlinedButton(
+                onClick = onBrowseModels,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Tune, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Choose model")
+            }
+            OutlinedButton(
+                onClick = onOpenPermissions,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Lock, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Set tool permissions")
+            }
+            OutlinedButton(
+                onClick = onChooseWorkspace,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Choose workspace")
             }
         }
     }

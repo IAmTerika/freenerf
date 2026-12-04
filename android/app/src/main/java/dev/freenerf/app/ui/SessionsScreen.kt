@@ -77,8 +77,6 @@ import androidx.lifecycle.viewModelScope
 import dev.freenerf.app.AppContainer
 import dev.freenerf.app.ui.theme.AppLayout
 import dev.freenerf.app.ui.theme.AppSpacing
-import java.text.SimpleDateFormat
-import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -192,7 +190,6 @@ fun SessionsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeSessionId by container.activeSession.collectAsStateWithLifecycle()
-    val agentBusy by container.busy.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var renameFor by remember { mutableStateOf<JSONObject?>(null) }
     var deleteFor by remember { mutableStateOf<JSONObject?>(null) }
@@ -356,7 +353,7 @@ fun SessionsScreen(
                             val session = state.sessions[index]
                             SessionCard(
                                 session = session,
-                                isWorking = agentBusy && activeSessionId == session.optString("id"),
+                                isWorking = activeSessionId == session.optString("id"),
                                 menuOpen = menuFor == session.optString("id"),
                                 onOpen = { onOpenSession(session.optString("id")) },
                                 onMenu = { menuFor = session.optString("id") },
@@ -397,7 +394,7 @@ fun SessionsScreen(
                         items(state.sessions, key = { it.optString("id") }) { session ->
                             SessionCard(
                                 session = session,
-                                isWorking = agentBusy && activeSessionId == session.optString("id"),
+                                isWorking = activeSessionId == session.optString("id"),
                                 menuOpen = menuFor == session.optString("id"),
                                 onOpen = { onOpenSession(session.optString("id")) },
                                 onMenu = { menuFor = session.optString("id") },
@@ -546,9 +543,12 @@ private fun SessionCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SessionTitleText(title, isWorking)
                 Text(
-                    if (isWorking) "Working now · ${relativeTime(session.optString("updated_at"))}"
+                    if (isWorking) {
+                        "Working now · ${formatSessionTimestamp(session.optString("updated_at"))}"
+                    }
                     else buildString {
-                        append(relativeTime(session.optString("updated_at")))
+                        append("Updated ")
+                        append(formatSessionTimestamp(session.optString("updated_at")))
                         if (closed) append(" · Closed")
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -599,9 +599,9 @@ private fun SessionTitleText(title: String, isWorking: Boolean) {
         val transition = rememberInfiniteTransition(label = "active-session-card-title")
         val value by transition.animateFloat(
             initialValue = 1f,
-            targetValue = 0.42f,
+            targetValue = 0.3f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 850),
+                animation = tween(durationMillis = 650),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "active-session-card-title-alpha",
@@ -614,6 +614,7 @@ private fun SessionTitleText(title: String, isWorking: Boolean) {
     Text(
         title,
         style = MaterialTheme.typography.titleMedium,
+        color = if (isWorking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.alpha(alpha),
@@ -669,22 +670,5 @@ private fun EmptySessions(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
         )
-    }
-}
-
-/** "Just now", "12m ago", a short date — never a raw ISO timestamp. */
-private fun relativeTime(raw: String): String {
-    if (raw.isBlank()) return "No activity yet"
-    val parsed = runCatching {
-        val normalized = raw.trim().replace('T', ' ').take(19)
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(normalized)
-    }.getOrNull() ?: return raw.take(10)
-    val delta = (System.currentTimeMillis() - parsed.time).coerceAtLeast(0L)
-    return when {
-        delta < 60_000L -> "Just now"
-        delta < 3_600_000L -> "${delta / 60_000L}m ago"
-        delta < 86_400_000L -> "${delta / 3_600_000L}h ago"
-        delta < 7 * 86_400_000L -> "${delta / 86_400_000L}d ago"
-        else -> SimpleDateFormat("MMM d", Locale.US).format(parsed)
     }
 }
