@@ -1,6 +1,7 @@
 package dev.freenerf.app
 
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.data.InstructionDocument
 import dev.freenerf.app.data.SettingsJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -33,6 +34,31 @@ class SettingsJsonTest {
         )) {
             assertTrue("missing $key", config.has(key))
         }
+    }
+
+    @Test
+    fun appendsNamedMarkdownInstructionsToTheAgentCustomPrompt() {
+        val config = SettingsJson.buildConfig(
+            settings = AppSettings(customPrompt = "Be concise."),
+            instructionDocuments = listOf(
+                InstructionDocument(
+                    id = "test-id",
+                    name = "Project conventions",
+                    markdown = "- Keep functions small.",
+                ),
+                InstructionDocument(
+                    id = "test-id-2",
+                    name = "API knowledge",
+                    markdown = "The API base path is /v2.",
+                ),
+            ),
+        )
+
+        assertEquals(
+            "Be concise.\n\n## Project conventions\n\n- Keep functions small." +
+                "\n\n## API knowledge\n\nThe API base path is /v2.",
+            config.getString("custom_prompt"),
+        )
     }
 
     @Test

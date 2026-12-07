@@ -50,6 +50,10 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -128,6 +132,7 @@ import dev.freenerf.app.net.compactSshPath
 import dev.freenerf.app.net.formatSshWorkspaceLabel
 import dev.freenerf.app.R
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.data.InstructionDocument
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
@@ -195,7 +200,7 @@ private data class GitHubAboutInfo(
 )
 
 private val SETTINGS_CATEGORIES = listOf(
-    SettingsCategory("General", "Temperature, tokens, system prompt", Icons.Filled.Tune),
+    SettingsCategory("General", "Generation, behavior and updates", Icons.Filled.Tune),
     SettingsCategory("Appearance", "Theme Studio, app icon, palette", Icons.Filled.Palette),
     SettingsCategory("Providers", "API keys, endpoint and provider", Icons.Filled.Cloud),
     SettingsCategory("Models", "Browse every model", Icons.Filled.Search),
@@ -203,6 +208,7 @@ private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("Workspace", "Folder, storage and imports", Icons.Filled.FolderOpen),
     SettingsCategory("SSH", "Remote host and credentials", Icons.Filled.Terminal),
     SettingsCategory("About", "Version, tools and privacy", Icons.Filled.Info),
+    SettingsCategory("AI Instructions", "System prompt, skills & knowledge", Icons.Filled.Code),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -334,7 +340,8 @@ fun SettingsScreen(
                                 apply = ::apply,
                             )
                             6 -> SshTab(container, settings, ::apply, ::notify)
-                            else -> AboutTab(container, updateManager)
+                            7 -> AboutTab(container, updateManager)
+                            else -> AiInstructionsTab(container, settings, ::apply, ::notify)
                         }
                     }
                 }
@@ -554,7 +561,6 @@ private fun GeneralTab(
     var temperature by remember(settings.temperature) { mutableFloatStateOf(settings.temperature) }
     var maxTokens by remember(settings.maxTokens) { mutableStateOf(settings.maxTokens.toString()) }
     var maxSteps by remember(settings.maxSteps) { mutableStateOf(settings.maxSteps.toString()) }
-    var prompt by remember(settings.customPrompt) { mutableStateOf(settings.customPrompt) }
 
     ScrollPage {
         SettingCard("Generation") {
@@ -616,7 +622,6 @@ private fun GeneralTab(
                                 ?: settings.maxTokens,
                             maxSteps = maxSteps.toIntOrNull()?.coerceIn(1, 100)
                                 ?: settings.maxSteps,
-                            customPrompt = prompt,
                         ),
                         "Generation settings saved",
                     )
@@ -631,15 +636,6 @@ private fun GeneralTab(
                 description = "Show tokens as they arrive. Gemini replies arrive complete.",
                 checked = settings.streaming,
                 onCheckedChange = { apply(settings.copy(streaming = it), null) },
-            )
-            HorizontalDivider()
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Extra system instructions") },
-                minLines = 3,
-                maxLines = 8,
             )
         }
 
@@ -711,6 +707,325 @@ private fun GeneralTab(
         }
     }
 }
+
+@Composable
+private fun AiInstructionsTab(
+    container: AppContainer,
+    settings: AppSettings,
+    apply: (AppSettings, String?) -> Unit,
+    notify: (String) -> Unit,
+) {
+    var prompt by remember(settings.customPrompt) { mutableStateOf(settings.customPrompt) }
+    var showInstructionManager by remember { mutableStateOf(false) }
+
+    ScrollPage {
+        SettingCard("Extra system instructions") {
+            Text(
+                "Add guidance that should be included with every agent request.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = prompt,
+                onValueChange = { prompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("System prompt") },
+                minLines = 5,
+                maxLines = 12,
+            )
+            Button(
+                onClick = {
+                    apply(settings.copy(customPrompt = prompt), "AI instructions saved")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Save instructions") }
+        }
+
+        SettingCard("Skills & knowledge") {
+            Text(
+                "Add named Markdown files with project knowledge, reusable workflows, " +
+                    "or extra guidance. Their contents are added to the agent instructions " +
+                    "for every new request.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { showInstructionManager = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Description, contentDescription = null)
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Manage skills & knowledge")
+            }
+        }
+
+        if (showInstructionManager) {
+            InstructionLibraryDialog(
+                container = container,
+                onDismiss = { showInstructionManager = false },
+                notify = notify,
+            )
+        }
+    }
+}
+
+private data class InstructionDraft(
+    val id: String?,
+    val name: String,
+    val markdown: String,
+)
+
+@Composable
+private fun InstructionLibraryDialog(
+    container: AppContainer,
+    onDismiss: () -> Unit,
+    notify: (String) -> Unit,
+) {
+        val scope = rememberCoroutineScope()
+        var documents by remember { mutableStateOf<List<InstructionDocument>>(emptyList()) }
+        var loading by remember { mutableStateOf(true) }
+        var saving by remember { mutableStateOf(false) }
+        var refresh by remember { mutableIntStateOf(0) }
+        var error by remember { mutableStateOf<String?>(null) }
+        var draft by remember { mutableStateOf<InstructionDraft?>(null) }
+        var deleteTarget by remember { mutableStateOf<InstructionDocument?>(null) }
+
+        LaunchedEffect(refresh) {
+            loading = true
+            error = null
+            try {
+                documents = container.instructionDocuments()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "Could not load Markdown instruction files."
+            } finally {
+                loading = false
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                if (!saving && draft == null && deleteTarget == null) onDismiss()
+            },
+            title = {
+                Text(if (draft == null) "Skills & knowledge" else "Edit Markdown file")
+            },
+            text = {
+                if (draft != null) {
+                    val current = draft!!
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 500.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                    ) {
+                        Text(
+                            "Give this file a name and write its guidance in Markdown. " +
+                                "It will be included in the agent's instructions.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = current.name,
+                            onValueChange = { draft = current.copy(name = it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Name") },
+                            placeholder = { Text("e.g. Project conventions") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = current.markdown,
+                            onValueChange = { draft = current.copy(markdown = it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Markdown instructions") },
+                            placeholder = { Text("# Guidance\n\nWrite instructions or project knowledge…") },
+                            minLines = 10,
+                            maxLines = 16,
+                        )
+                        error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.small),
+                    ) {
+                        Text(
+                            "These private Markdown files are appended to the system instructions " +
+                                "for every agent request on this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        error?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                        }
+                        when {
+                            loading -> Box(
+                                Modifier.fillMaxWidth().weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                            documents.isEmpty() -> Box(
+                                Modifier.fillMaxWidth().weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "No skills or knowledge files yet.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            else -> LazyColumn(
+                                Modifier.fillMaxWidth().weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                items(documents, key = { it.id }) { document ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(
+                                            Modifier.weight(1f).clickable {
+                                                draft = InstructionDraft(
+                                                    document.id,
+                                                    document.name,
+                                                    document.markdown,
+                                                )
+                                                error = null
+                                            }.padding(vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                document.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                            )
+                                            Text(
+                                                document.markdown.lineSequence()
+                                                    .firstOrNull(String::isNotBlank)
+                                                    ?: "Markdown file",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                draft = InstructionDraft(
+                                                    document.id,
+                                                    document.name,
+                                                    document.markdown,
+                                                )
+                                                error = null
+                                            },
+                                        ) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "Edit ${document.name}")
+                                        }
+                                        IconButton(onClick = { deleteTarget = document }) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete ${document.name}")
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (draft == null) {
+                    TextButton(
+                        onClick = {
+                            draft = InstructionDraft(id = null, name = "", markdown = "")
+                            error = null
+                        },
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.size(4.dp))
+                        Text("Add file")
+                    }
+                } else {
+                    Button(
+                        enabled = !saving && draft!!.name.isNotBlank(),
+                        onClick = {
+                            val current = draft ?: return@Button
+                            saving = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    container.saveInstructionDocument(
+                                        current.id,
+                                        current.name,
+                                        current.markdown,
+                                    )
+                                    draft = null
+                                    refresh++
+                                    notify("Markdown instructions saved")
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "Could not save this Markdown file."
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    ) {
+                        if (saving) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.size(8.dp))
+                        }
+                        Text("Save")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        if (draft != null) {
+                            draft = null
+                            error = null
+                        } else {
+                            onDismiss()
+                        }
+                    },
+                ) { Text(if (draft != null) "Cancel" else "Close") }
+            },
+        )
+
+        deleteTarget?.let { document ->
+            AlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                title = { Text("Delete ${document.name}?") },
+                text = { Text("This Markdown file will be removed from this device.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    container.deleteInstructionDocument(document.id)
+                                    deleteTarget = null
+                                    refresh++
+                                    notify("Deleted ${document.name}")
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    deleteTarget = null
+                                    error = failure.message ?: "Could not delete this file."
+                                }
+                            }
+                        },
+                    ) { Text("Delete") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+                },
+            )
+        }
+    }
 
 // ----------------------------------------------------------------------
 // Appearance / Theme Studio

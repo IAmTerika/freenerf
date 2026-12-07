@@ -4,7 +4,11 @@ import org.json.JSONObject
 
 /** Serialization between [AppSettings] and the Rust `Config` struct. */
 object SettingsJson {
-    fun buildConfig(settings: AppSettings, includeKeys: Boolean = true): JSONObject {
+    fun buildConfig(
+        settings: AppSettings,
+        includeKeys: Boolean = true,
+        instructionDocuments: List<InstructionDocument> = emptyList(),
+    ): JSONObject {
         val keys = JSONObject()
         val models = JSONObject()
         val urls = JSONObject()
@@ -32,10 +36,24 @@ object SettingsJson {
             .put("max_retries", 2)
             .put("max_agent_steps", settings.maxSteps)
             .put("max_context_chars", 120_000)
-            .put("custom_prompt", settings.customPrompt)
+            .put("custom_prompt", combinedCustomPrompt(settings.customPrompt, instructionDocuments))
             .put("streaming", settings.streaming)
             .put("permission_mode", settings.permissionMode)
             .put("image_model", settings.imageModel)
+    }
+
+    private fun combinedCustomPrompt(
+        customPrompt: String,
+        instructionDocuments: List<InstructionDocument>,
+    ): String = buildString {
+        append(customPrompt.trim())
+        instructionDocuments.forEach { document ->
+            if (isNotEmpty()) append("\n\n")
+            append("## ")
+            append(document.name)
+            append("\n\n")
+            append(document.markdown.trim())
+        }
     }
 
     /**

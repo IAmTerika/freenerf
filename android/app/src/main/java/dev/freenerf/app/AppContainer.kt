@@ -2,6 +2,8 @@ package dev.freenerf.app
 
 import android.content.Context
 import dev.freenerf.app.data.AppSettings
+import dev.freenerf.app.data.InstructionDocument
+import dev.freenerf.app.data.InstructionLibrary
 import dev.freenerf.app.data.SecretStore
 import dev.freenerf.app.data.SettingsJson
 import dev.freenerf.app.data.SettingsRepository
@@ -43,6 +45,7 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     val internetConnectivity = InternetConnectivityMonitor(appContext)
     val secrets = SecretStore(appContext)
+    private val instructionLibrary = InstructionLibrary(appContext)
     val settingsRepository = SettingsRepository(appContext, secrets)
     val settings = MutableStateFlow(settingsRepository.load())
 
@@ -214,6 +217,21 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     fun hasStorageAccess(): Boolean = StorageAccess.hasAccess(appContext)
 
+    suspend fun instructionDocuments(): List<InstructionDocument> =
+        withContext(Dispatchers.IO) { instructionLibrary.list() }
+
+    suspend fun saveInstructionDocument(
+        id: String?,
+        name: String,
+        markdown: String,
+    ): InstructionDocument = withContext(Dispatchers.IO) {
+        instructionLibrary.save(id, name, markdown)
+    }
+
+    suspend fun deleteInstructionDocument(id: String) = withContext(Dispatchers.IO) {
+        instructionLibrary.delete(id)
+    }
+
     fun resolvePathForWorkspace(path: String): File = File(path.trim())
 
     // ------------------------------------------------------------------
@@ -376,10 +394,17 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
             _busy.value = true
             _activeSession.value = sessionId ?: ""
             try {
+                val instructions = instructionLibrary.list()
                 val payload = rootPayload()
                     .put("sessionId", sessionId ?: "")
                     .put("prompt", prompt)
-                    .put("config", SettingsJson.buildConfig(current))
+                    .put(
+                        "config",
+                        SettingsJson.buildConfig(
+                            settings = current,
+                            instructionDocuments = instructions,
+                        ),
+                    )
                     .put("permissionMode", current.permissionMode)
                     .put("loadHistory", true)
                     .put("workspaceMode", current.workspaceMode)

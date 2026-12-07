@@ -66,8 +66,10 @@ loop, providers and shell execution.
   with expandable args/output, usage counters, cancel button, session browser with
   search/rename/close/delete, long-press message actions to edit, redo or delete
   a turn and its later replies, active task plans, animated settings
-  categories for providers, models, appearance, temperature, permissions and
-  workspace, plus an optional swipe-in navigation drawer with recent sessions.
+  categories for providers, models, appearance, generation, AI instructions,
+  permissions and workspace, plus an optional swipe-in navigation drawer with
+  recent sessions. AI Instructions includes a system prompt and private,
+  named Markdown skills and knowledge files that are included in agent requests.
   Provider API keys are managed alongside provider configuration instead of
   in a separate settings tab.
 - **Launcher icons**: Appearance offers six theme-coloured app-drawer icons,
