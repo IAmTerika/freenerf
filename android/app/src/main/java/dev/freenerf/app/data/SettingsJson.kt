@@ -34,6 +34,7 @@ object SettingsJson {
             .put("max_tokens", settings.maxTokens)
             .put("request_timeout", 90.0)
             .put("max_retries", 2)
+            .put("retry_forever", true)
             .put("max_agent_steps", settings.maxSteps)
             .put("max_context_chars", 120_000)
             .put("custom_prompt", combinedCustomPrompt(settings.customPrompt, instructionDocuments))

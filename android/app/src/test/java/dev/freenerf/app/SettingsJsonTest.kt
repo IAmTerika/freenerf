@@ -30,10 +30,11 @@ class SettingsJsonTest {
         for (key in listOf(
             "provider", "api_keys", "models", "base_urls", "temperature", "max_tokens",
             "request_timeout", "max_retries", "max_agent_steps", "max_context_chars",
-            "custom_prompt", "streaming", "permission_mode", "image_model",
+            "retry_forever", "custom_prompt", "streaming", "permission_mode", "image_model",
         )) {
             assertTrue("missing $key", config.has(key))
         }
+        assertTrue(config.getBoolean("retry_forever"))
     }
 
     @Test

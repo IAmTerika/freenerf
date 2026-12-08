@@ -1,6 +1,9 @@
 package dev.freenerf.app.data
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -12,7 +15,8 @@ data class InstructionDocument(
 )
 
 class InstructionLibrary(context: Context) {
-    private val directory = File(context.applicationContext.filesDir, "agent-instructions")
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.filesDir, "agent-instructions")
 
     fun list(): List<InstructionDocument> {
         ensureDirectory()
@@ -58,6 +62,43 @@ class InstructionLibrary(context: Context) {
             if (temporary.exists()) temporary.delete()
         }
         return document
+    }
+
+    fun importDocument(uri: Uri): InstructionDocument {
+        val sourceName = appContext.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf(String::isNotBlank)
+            ?: throw IOException("Could not determine the selected file name.")
+        val extension = sourceName.substringAfterLast('.', "").lowercase()
+        require(extension in MARKDOWN_EXTENSIONS) {
+            "Choose a Markdown file (.md or .markdown)."
+        }
+        val name = sourceName.substringBeforeLast('.').trim()
+        require(name.isNotBlank()) { "The selected file needs a name." }
+        val input = appContext.contentResolver.openInputStream(uri)
+            ?: throw IOException("Could not open the selected Markdown file.")
+        val markdown = input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_FILE_BYTES) {
+                    throw IOException("Markdown files must be ${MAX_FILE_BYTES / 1024} KB or smaller.")
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray().toString(Charsets.UTF_8)
+        }
+        return save(null, name, markdown)
     }
 
     fun delete(id: String) {
@@ -112,6 +153,7 @@ class InstructionLibrary(context: Context) {
         const val MAX_NAME_LENGTH = 80
         const val MAX_FILE_BYTES = 256 * 1024
         const val MAX_TOTAL_BYTES = 512 * 1024
+        val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
         val ID_PATTERN = Regex("[0-9a-fA-F-]{36}")
     }
 }

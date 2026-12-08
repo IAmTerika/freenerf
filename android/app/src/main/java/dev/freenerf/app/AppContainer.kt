@@ -1,6 +1,7 @@
 package dev.freenerf.app
 
 import android.content.Context
+import android.net.Uri
 import dev.freenerf.app.data.AppSettings
 import dev.freenerf.app.data.InstructionDocument
 import dev.freenerf.app.data.InstructionLibrary
@@ -83,6 +84,9 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
+    private val _providerUnavailable = MutableStateFlow(false)
+    val providerUnavailable: StateFlow<Boolean> = _providerUnavailable
+
     /** Non-null when the native runtime could not be loaded on this device. */
     val nativeError: String?
 
@@ -156,10 +160,18 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
     // ------------------------------------------------------------------
     override fun onEvent(json: String) {
         val event = runCatching { JSONObject(json) }.getOrNull() ?: return
+        if (event.optString("type") == "agent_status_changed") {
+            _providerUnavailable.value =
+                event.optString("status").startsWith("Provider unavailable")
+        }
         _activeSession.value?.takeIf { it.isNotBlank() }?.let { sessionId ->
             event.put("_session_id", sessionId)
         }
         events.tryEmit(event)
+    }
+
+    fun markProviderResponding() {
+        _providerUnavailable.value = false
     }
 
     override fun onPermissionRequest(json: String): Boolean = permissions.request(json)
@@ -219,6 +231,9 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     suspend fun instructionDocuments(): List<InstructionDocument> =
         withContext(Dispatchers.IO) { instructionLibrary.list() }
+
+    suspend fun importInstructionDocument(uri: Uri): InstructionDocument =
+        withContext(Dispatchers.IO) { instructionLibrary.importDocument(uri) }
 
     suspend fun saveInstructionDocument(
         id: String?,

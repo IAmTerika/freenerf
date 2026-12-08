@@ -205,10 +205,10 @@ private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("Providers", "API keys, endpoint and provider", Icons.Filled.Cloud),
     SettingsCategory("Models", "Browse every model", Icons.Filled.Search),
     SettingsCategory("Permissions", "What the agent may do", Icons.Filled.Lock),
+    SettingsCategory("AI Instructions", "System prompt, skills & knowledge", Icons.Filled.Code),
     SettingsCategory("Workspace", "Folder, storage and imports", Icons.Filled.FolderOpen),
     SettingsCategory("SSH", "Remote host and credentials", Icons.Filled.Terminal),
     SettingsCategory("About", "Version, tools and privacy", Icons.Filled.Info),
-    SettingsCategory("AI Instructions", "System prompt, skills & knowledge", Icons.Filled.Code),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -332,16 +332,16 @@ fun SettingsScreen(
                             2 -> ProvidersTab(container, settings, ::apply, ::notify)
                             3 -> ModelsTab(container, settings, ::apply, ::notify)
                             4 -> PermissionsTab(settings, ::apply)
-                            5 -> WorkspaceTab(
+                            5 -> AiInstructionsTab(container, settings, ::apply, ::notify)
+                            6 -> WorkspaceTab(
                                 container = container,
                                 settings = settings,
                                 notify = ::notify,
                                 onWorkspaceChanged = onWorkspaceChanged,
                                 apply = ::apply,
                             )
-                            6 -> SshTab(container, settings, ::apply, ::notify)
-                            7 -> AboutTab(container, updateManager)
-                            else -> AiInstructionsTab(container, settings, ::apply, ::notify)
+                            7 -> SshTab(container, settings, ::apply, ::notify)
+                            else -> AboutTab(container, updateManager)
                         }
                     }
                 }
@@ -789,6 +789,27 @@ private fun InstructionLibraryDialog(
         var error by remember { mutableStateOf<String?>(null) }
         var draft by remember { mutableStateOf<InstructionDraft?>(null) }
         var deleteTarget by remember { mutableStateOf<InstructionDocument?>(null) }
+        val picker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                saving = true
+                error = null
+                scope.launch {
+                    try {
+                        container.importInstructionDocument(uri)
+                        refresh++
+                        notify("Imported Markdown instructions")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "Could not import this Markdown file."
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
+        }
 
         LaunchedEffect(refresh) {
             loading = true
@@ -936,15 +957,25 @@ private fun InstructionLibraryDialog(
             },
             confirmButton = {
                 if (draft == null) {
-                    TextButton(
-                        onClick = {
-                            draft = InstructionDraft(id = null, name = "", markdown = "")
-                            error = null
-                        },
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.size(4.dp))
-                        Text("Add file")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            enabled = !saving,
+                            onClick = { picker.launch(arrayOf("text/markdown", "text/plain", "application/octet-stream")) },
+                        ) {
+                            Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                            Spacer(Modifier.size(4.dp))
+                            Text("Import")
+                        }
+                        TextButton(
+                            onClick = {
+                                draft = InstructionDraft(id = null, name = "", markdown = "")
+                                error = null
+                            },
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Spacer(Modifier.size(4.dp))
+                            Text("Add file")
+                        }
                     }
                 } else {
                     Button(
