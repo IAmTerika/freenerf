@@ -453,6 +453,10 @@ Issues tab.
 - We all know this is not, NOT Material You UI, we'll try to remake UI later.
 - The TUI(a.k.a freenerf in terminal) will NOT change the version for a while(until theres update of the terminal version).
 
+# Credits
+
+- lemme think...
+
 ## License
 
 No license file is included in this repository yet.
