@@ -211,6 +211,8 @@ private val SETTINGS_CATEGORIES = listOf(
     SettingsCategory("SSH", "Remote host and credentials", Icons.Filled.Terminal),
     SettingsCategory("About", "Version, tools and privacy", Icons.Filled.Info),
 )
+private val DEVELOPER_SETTINGS_CATEGORY =
+    SettingsCategory("Developer options", "Advanced and experimental tools", Icons.Filled.Terminal)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -230,6 +232,11 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val stateHolder = rememberSaveableStateHolder()
     var selectedCategory by rememberSaveable { mutableIntStateOf(-1) }
+    var developerOptionsUnlocked by remember { mutableStateOf(false) }
+    val visibleCategories = remember(developerOptionsUnlocked) {
+        if (developerOptionsUnlocked) SETTINGS_CATEGORIES + DEVELOPER_SETTINGS_CATEGORY
+        else SETTINGS_CATEGORIES
+    }
 
     LaunchedEffect(navigationRequest) {
         if (requestedCategory >= 0) selectedCategory = requestedCategory
@@ -244,7 +251,7 @@ fun SettingsScreen(
         if (message != null) notify(message)
     }
 
-    val category = SETTINGS_CATEGORIES.getOrNull(selectedCategory)
+    val category = visibleCategories.getOrNull(selectedCategory)
     BackHandler(enabled = selectedCategory >= 0) {
         selectedCategory = -1
     }
@@ -324,7 +331,7 @@ fun SettingsScreen(
                 },
             ) { destination ->
                 if (destination == -1) {
-                    SettingsHome(settings) { selectedCategory = it }
+                    SettingsHome(settings, visibleCategories) { selectedCategory = it }
                 } else {
                     stateHolder.SaveableStateProvider("settings-$destination") {
                         when (destination) {
@@ -342,7 +349,18 @@ fun SettingsScreen(
                                 apply = ::apply,
                             )
                             7 -> SshTab(container, settings, ::apply, ::notify)
-                            else -> AboutTab(container, updateManager)
+                            8 -> AboutTab(container, updateManager) {
+                                developerOptionsUnlocked = true
+                                selectedCategory = SETTINGS_CATEGORIES.size
+                            }
+                            SETTINGS_CATEGORIES.size -> DeveloperOptionsTab(
+                                container = container,
+                                settings = settings,
+                                apply = ::apply,
+                            )
+                            else -> SettingsHome(settings, visibleCategories) {
+                                selectedCategory = it
+                            }
                         }
                     }
                 }
@@ -352,7 +370,11 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsHome(settings: AppSettings, onOpenCategory: (Int) -> Unit) {
+private fun SettingsHome(
+    settings: AppSettings,
+    categories: List<SettingsCategory>,
+    onOpenCategory: (Int) -> Unit,
+) {
     ScrollPage {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -396,9 +418,9 @@ private fun SettingsHome(settings: AppSettings, onOpenCategory: (Int) -> Unit) {
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column {
-                SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+                categories.forEachIndexed { index, category ->
                     SettingsCategoryRow(category) { onOpenCategory(index) }
-                    if (index != SETTINGS_CATEGORIES.lastIndex) {
+                    if (index != categories.lastIndex) {
                         HorizontalDivider(Modifier.padding(start = 72.dp, end = 16.dp))
                     }
                 }
@@ -2252,8 +2274,6 @@ private fun SshTab(
     var status by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var showDirectoryPicker by remember { mutableStateOf(false) }
-    var showTerminal by remember { mutableStateOf(false) }
-    var showTerminalCommands by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun saveSsh() {
@@ -2445,36 +2465,6 @@ private fun SshTab(
             }
         }
 
-        SettingCard("Scoped terminal") {
-            Text(
-                "Choose which built-in SFTP file and navigation commands appear in the terminal. " +
-                    "Changes require confirmation; arbitrary shell commands are not supported.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                enabled = settings.sshEnabled && settings.sshConfigured,
-                onClick = { showTerminalCommands = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Tune, contentDescription = null)
-                Spacer(Modifier.size(AppSpacing.small))
-                Text("Manage terminal commands (${settings.sshTerminalCommands.size})")
-            }
-            Button(
-                enabled = settings.sshEnabled && settings.sshConfigured && !testing,
-                onClick = {
-                    saveSsh()
-                    showTerminal = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Terminal, contentDescription = null)
-                Spacer(Modifier.size(AppSpacing.small))
-                Text("Open scoped SSH terminal")
-            }
-        }
-
         SettingCard("Agent tools") {
             Text(
                 "With SSH enabled the agent can run any command on the remote host, " +
@@ -2485,94 +2475,6 @@ private fun SshTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-
-    if (showTerminalCommands) {
-        AlertDialog(
-            onDismissRequest = { showTerminalCommands = false },
-            title = { Text("Terminal commands") },
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "Add or remove supported operations. This list cannot enable arbitrary " +
-                            "remote shell commands.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(AppSpacing.small))
-                    Text("Enabled", style = MaterialTheme.typography.titleSmall)
-                    settings.sshTerminalCommands.sorted().forEach { commandName ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                commandName,
-                                modifier = Modifier.weight(1f),
-                                fontFamily = FontFamily.Monospace,
-                            )
-                            IconButton(
-                                onClick = {
-                                    apply(
-                                        settings.copy(
-                                            sshTerminalCommands =
-                                                settings.sshTerminalCommands - commandName,
-                                        ),
-                                        null,
-                                    )
-                                },
-                            ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove $commandName")
-                            }
-                        }
-                    }
-                    if (settings.sshTerminalCommands.isEmpty()) {
-                        Text(
-                            "No file operations enabled. help and clear remain available.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.size(AppSpacing.small))
-                    Text("Available to add", style = MaterialTheme.typography.titleSmall)
-                    AppSettings.SSH_TERMINAL_COMMANDS
-                        .filterNot { it in settings.sshTerminalCommands }
-                        .forEach { commandName ->
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    commandName,
-                                    modifier = Modifier.weight(1f),
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                IconButton(
-                                    onClick = {
-                                        apply(
-                                            settings.copy(
-                                                sshTerminalCommands =
-                                                    settings.sshTerminalCommands + commandName,
-                                            ),
-                                            null,
-                                        )
-                                    },
-                                ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Add $commandName")
-                                }
-                            }
-                        }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showTerminalCommands = false }) { Text("Done") }
-            },
-        )
     }
 
     if (showDirectoryPicker) {
@@ -2589,14 +2491,159 @@ private fun SshTab(
         )
     }
 
+}
+
+// ----------------------------------------------------------------------
+// Developer options
+// ----------------------------------------------------------------------
+
+@Composable
+private fun DeveloperOptionsTab(
+    container: AppContainer,
+    settings: AppSettings,
+    apply: (AppSettings, String?) -> Unit,
+) {
+    var showTerminal by remember { mutableStateOf(false) }
+    var showTerminalCommands by remember { mutableStateOf(false) }
+
+    ScrollPage {
+        SettingCard("Scoped SSH terminal") {
+            Text(
+                "Experimental SFTP terminal. Commands remain confined to the configured SSH " +
+                    "workspace; file changes require confirmation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                enabled = settings.sshEnabled && settings.sshConfigured,
+                onClick = { showTerminalCommands = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Tune, contentDescription = null)
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Manage terminal commands (${settings.sshTerminalCommands.size})")
+            }
+            Button(
+                enabled = settings.sshEnabled && settings.sshConfigured,
+                onClick = { showTerminal = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Terminal, contentDescription = null)
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Open scoped SSH terminal")
+            }
+        }
+    }
+
+    if (showTerminalCommands) {
+        TerminalCommandsDialog(
+            settings = settings,
+            apply = apply,
+            onDismiss = { showTerminalCommands = false },
+        )
+    }
+
     if (showTerminal) {
         SshTerminalDialog(
             container = container,
-            initialDirectory = remoteDir.trim(),
+            initialDirectory = settings.sshRemoteDir.trim(),
             enabledCommands = settings.sshTerminalCommands,
             onDismiss = { showTerminal = false },
         )
     }
+}
+
+@Composable
+private fun TerminalCommandsDialog(
+    settings: AppSettings,
+    apply: (AppSettings, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Terminal commands") },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "Add or remove supported operations. This list cannot enable arbitrary " +
+                        "remote shell commands.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Enabled", style = MaterialTheme.typography.titleSmall)
+                settings.sshTerminalCommands.sorted().forEach { commandName ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            commandName,
+                            modifier = Modifier.weight(1f),
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        IconButton(
+                            onClick = {
+                                apply(
+                                    settings.copy(
+                                        sshTerminalCommands =
+                                            settings.sshTerminalCommands - commandName,
+                                    ),
+                                    null,
+                                )
+                            },
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Remove $commandName")
+                        }
+                    }
+                }
+                if (settings.sshTerminalCommands.isEmpty()) {
+                    Text(
+                        "No file operations enabled. help and clear remain available.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Available to add", style = MaterialTheme.typography.titleSmall)
+                AppSettings.SSH_TERMINAL_COMMANDS
+                    .filterNot { it in settings.sshTerminalCommands }
+                    .forEach { commandName ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                commandName,
+                                modifier = Modifier.weight(1f),
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            IconButton(
+                                onClick = {
+                                    apply(
+                                        settings.copy(
+                                            sshTerminalCommands =
+                                                settings.sshTerminalCommands + commandName,
+                                        ),
+                                        null,
+                                    )
+                                },
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "Add $commandName")
+                            }
+                        }
+                    }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+    )
 }
 
 // ----------------------------------------------------------------------
@@ -2604,7 +2651,11 @@ private fun SshTab(
 // ----------------------------------------------------------------------
 
 @Composable
-private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
+private fun AboutTab(
+    container: AppContainer,
+    updateManager: UpdateManager,
+    onDeveloperUnlocked: () -> Unit,
+) {
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var github by remember { mutableStateOf<GitHubAboutInfo?>(null) }
     var githubError by remember { mutableStateOf<String?>(null) }
@@ -2612,6 +2663,10 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
     var contributorProfiles by remember { mutableStateOf<Map<String, GitHubContributor>>(emptyMap()) }
     var profileLoading by remember { mutableStateOf(false) }
     var showReleaseHistory by remember { mutableStateOf(false) }
+    var iconTapCount by rememberSaveable { mutableIntStateOf(0) }
+    var showDeveloperPasswordDialog by remember { mutableStateOf(false) }
+    var developerPassword by remember { mutableStateOf("") }
+    var developerPasswordError by remember { mutableStateOf(false) }
     val updateState by updateManager.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
@@ -2703,7 +2758,17 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
                     painter = painterResource(R.drawable.ic_launcher),
                     contentDescription = "FreeNerf app icon",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(72.dp).clip(MaterialTheme.shapes.large),
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable {
+                            iconTapCount += 1
+                            if (iconTapCount >= 10) {
+                                iconTapCount = 0
+                                showDeveloperPasswordDialog = true
+                                developerPasswordError = false
+                            }
+                        },
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -2954,6 +3019,61 @@ private fun AboutTab(container: AppContainer, updateManager: UpdateManager) {
             },
             confirmButton = {
                 TextButton(onClick = { showReleaseHistory = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showDeveloperPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showDeveloperPasswordDialog = false
+                developerPassword = ""
+            },
+            title = { Text("Developer access") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = developerPassword,
+                        onValueChange = {
+                            developerPassword = it
+                            developerPasswordError = false
+                        },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = developerPasswordError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    )
+                    if (developerPasswordError) {
+                        Text(
+                            "Incorrect password.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (matchesDeveloperUnlockPassword(developerPassword.toCharArray())) {
+                            developerPassword = ""
+                            showDeveloperPasswordDialog = false
+                            onDeveloperUnlocked()
+                        } else {
+                            developerPassword = ""
+                            developerPasswordError = true
+                        }
+                    },
+                ) { Text("Unlock") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showDeveloperPasswordDialog = false
+                        developerPassword = ""
+                    },
+                ) { Text("Cancel") }
             },
         )
     }

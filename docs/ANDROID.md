@@ -163,10 +163,10 @@ cd android && ./gradlew connectedDebugAndroidTest   # needs a device/emulator
   remote executor at bridge setup, which adds `ssh_exec`, `ssh_read_file`,
   `ssh_write_file` and `ssh_list_files` to the agent's tool set. Calls are
   answered synchronously over JNI and still pass through the permission policy.
-  Settings → SSH also offers a scoped SFTP terminal with built-in commands
-  `pwd`, `ls`, `cd`, `cat`, `mkdir`, `touch`, `rm` (single files only), `rmdir`
-  (empty folders only), `mv`, and `cp`. Settings lets users enable or hide
-  these supported commands; it does not add arbitrary shell commands. Every
+  An experimental scoped SFTP terminal provides built-in commands `pwd`, `ls`,
+  `cd`, `cat`, `mkdir`, `touch`, `rm` (single files only), `rmdir`
+  (empty folders only), `mv`, and `cp`. Developer options lets users enable or
+  hide these supported commands; it does not add arbitrary shell commands. Every
   mutation asks for confirmation. The terminal rejects shell operators,
   symlinks, recursive deletion, unsupported commands, and paths outside the
   selected remote workspace; it is not a general-purpose shell.
