@@ -136,6 +136,7 @@ import dev.freenerf.app.data.InstructionDocument
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.update.UpdateManager
 import dev.freenerf.app.ui.components.FileBrowserDialog
+import dev.freenerf.app.ui.components.SshTerminalDialog
 import dev.freenerf.app.ui.components.SshDirectoryPickerDialog
 import dev.freenerf.app.ui.theme.parseHexColor
 import dev.freenerf.app.ui.theme.themeAccentColor
@@ -2251,6 +2252,8 @@ private fun SshTab(
     var status by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var showDirectoryPicker by remember { mutableStateOf(false) }
+    var showTerminal by remember { mutableStateOf(false) }
+    var showTerminalCommands by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun saveSsh() {
@@ -2442,6 +2445,36 @@ private fun SshTab(
             }
         }
 
+        SettingCard("Scoped terminal") {
+            Text(
+                "Choose which built-in SFTP file and navigation commands appear in the terminal. " +
+                    "Changes require confirmation; arbitrary shell commands are not supported.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                enabled = settings.sshEnabled && settings.sshConfigured,
+                onClick = { showTerminalCommands = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Tune, contentDescription = null)
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Manage terminal commands (${settings.sshTerminalCommands.size})")
+            }
+            Button(
+                enabled = settings.sshEnabled && settings.sshConfigured && !testing,
+                onClick = {
+                    saveSsh()
+                    showTerminal = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Terminal, contentDescription = null)
+                Spacer(Modifier.size(AppSpacing.small))
+                Text("Open scoped SSH terminal")
+            }
+        }
+
         SettingCard("Agent tools") {
             Text(
                 "With SSH enabled the agent can run any command on the remote host, " +
@@ -2452,6 +2485,94 @@ private fun SshTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showTerminalCommands) {
+        AlertDialog(
+            onDismissRequest = { showTerminalCommands = false },
+            title = { Text("Terminal commands") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "Add or remove supported operations. This list cannot enable arbitrary " +
+                            "remote shell commands.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(AppSpacing.small))
+                    Text("Enabled", style = MaterialTheme.typography.titleSmall)
+                    settings.sshTerminalCommands.sorted().forEach { commandName ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                commandName,
+                                modifier = Modifier.weight(1f),
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            IconButton(
+                                onClick = {
+                                    apply(
+                                        settings.copy(
+                                            sshTerminalCommands =
+                                                settings.sshTerminalCommands - commandName,
+                                        ),
+                                        null,
+                                    )
+                                },
+                            ) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove $commandName")
+                            }
+                        }
+                    }
+                    if (settings.sshTerminalCommands.isEmpty()) {
+                        Text(
+                            "No file operations enabled. help and clear remain available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(AppSpacing.small))
+                    Text("Available to add", style = MaterialTheme.typography.titleSmall)
+                    AppSettings.SSH_TERMINAL_COMMANDS
+                        .filterNot { it in settings.sshTerminalCommands }
+                        .forEach { commandName ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    commandName,
+                                    modifier = Modifier.weight(1f),
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        apply(
+                                            settings.copy(
+                                                sshTerminalCommands =
+                                                    settings.sshTerminalCommands + commandName,
+                                            ),
+                                            null,
+                                        )
+                                    },
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Add $commandName")
+                                }
+                            }
+                        }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTerminalCommands = false }) { Text("Done") }
+            },
+        )
     }
 
     if (showDirectoryPicker) {
@@ -2465,6 +2586,15 @@ private fun SshTab(
                 notify("SSH workspace set to $selected")
             },
             onDismiss = { showDirectoryPicker = false },
+        )
+    }
+
+    if (showTerminal) {
+        SshTerminalDialog(
+            container = container,
+            initialDirectory = remoteDir.trim(),
+            enabledCommands = settings.sshTerminalCommands,
+            onDismiss = { showTerminal = false },
         )
     }
 }

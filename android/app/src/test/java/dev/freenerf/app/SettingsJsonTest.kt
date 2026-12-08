@@ -144,4 +144,14 @@ class SettingsJsonTest {
         assertEquals("violet", settings.launcherIcon)
         assertEquals(AppSettings.THEME_ACCENTS, AppSettings.LAUNCHER_ICONS)
     }
+
+    @Test
+    fun keepsSshTerminalCommandChoicesWhenImportingProviderSettings() {
+        val current = AppSettings(sshTerminalCommands = setOf("ls", "cat"))
+        val (settings, _) = SettingsJson.parseConfig(
+            JSONObject("""{"provider":"freellmapi"}"""),
+            current,
+        )
+        assertEquals(setOf("ls", "cat"), settings.sshTerminalCommands)
+    }
 }

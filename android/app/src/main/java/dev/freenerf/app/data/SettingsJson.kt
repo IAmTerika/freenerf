@@ -123,6 +123,7 @@ object SettingsJson {
             sshPassword = current.sshPassword,
             sshKey = current.sshKey,
             sshPassphrase = current.sshPassphrase,
+            sshTerminalCommands = current.sshTerminalCommands,
             apiKeys = current.apiKeys + keys,
         ) to keys
     }

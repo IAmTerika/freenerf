@@ -13,6 +13,7 @@ import dev.freenerf.app.net.InternetConnectivityMonitor
 import dev.freenerf.app.net.SshClient
 import dev.freenerf.app.net.SshConfig
 import dev.freenerf.app.net.SshDirectoryListing
+import dev.freenerf.app.net.SshTerminalResult
 import dev.freenerf.app.storage.StorageAccess
 import dev.freenerf.app.workspace.WorkspaceMirror
 import kotlinx.coroutines.CoroutineScope
@@ -276,6 +277,25 @@ class AppContainer(context: Context) : NativeBridgeCallbacks {
 
     suspend fun listSshDirectories(path: String): SshDirectoryListing = withContext(Dispatchers.IO) {
         SshClient.listDirectories(sshConfig(), path)
+    }
+
+    suspend fun executeSshTerminalCommand(
+        workingDirectory: String,
+        command: String,
+        confirmed: Boolean = false,
+        enabledCommands: Set<String> = settings.value.sshTerminalCommands,
+    ): SshTerminalResult = withContext(Dispatchers.IO) {
+        val current = settings.value
+        check(current.sshEnabled && current.sshConfigured) {
+            "Enable and configure SSH in Settings → SSH before using the terminal."
+        }
+        SshClient.executeTerminalCommand(
+            sshConfig(),
+            workingDirectory,
+            command,
+            confirmed,
+            enabledCommands,
+        )
     }
 
     // ------------------------------------------------------------------
